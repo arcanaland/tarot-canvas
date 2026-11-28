@@ -655,7 +655,7 @@ MAIN_WINDOW = {
     "welcome_open_deck": "Open Standard Deck",
     "welcome_recent_readings": "Recent Readings and Projects",
     "welcome_spreads": "Spreads",
-    "welcome_manage_spreads": "Spread Library",
+    "welcome_open_library": "Open Library",
     "welcome_no_spreads": "No spreads yet",
     "welcome_help": "Help",
     "welcome_faqs": "FAQs",

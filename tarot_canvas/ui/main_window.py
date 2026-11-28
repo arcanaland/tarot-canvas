@@ -583,7 +583,7 @@ class MainWindow(QMainWindow):
             open_saved_reading=self.open_saved_reading,
             start_reading=self.open_reading,
             new_spread=self.new_spread_tab,
-            manage_spreads=partial(self.new_library_tab, LIBRARY_VIEW_SPREADS),
+            open_library=lambda: self.new_library_tab(),
             show_faqs=self.show_faqs,
             report_bug=self.report_bug,
             show_community=self.show_community,

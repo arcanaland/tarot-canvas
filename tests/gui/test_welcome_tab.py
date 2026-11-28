@@ -8,7 +8,7 @@ from tarot_canvas.models import readings, spreads
 from tarot_canvas.models.reading_events import reading_events
 from tarot_canvas.models.readings import Reading
 from tarot_canvas.models.spreads import Position, Spread
-from tarot_canvas.settings import LIBRARY_VIEW_SPREADS
+from tarot_canvas.settings import LIBRARY_VIEW_DEFAULT
 from tarot_canvas.ui import main_window as main_window_module
 from tarot_canvas.ui.library.roles import SubtitleRole
 from tarot_canvas.ui.library.spreads.model import spread_title
@@ -164,7 +164,7 @@ def test_activating_a_spread_starts_a_reading_of_it(window, included_base):
     assert reading.spread.name == "One Card"
 
 
-def test_new_spread_and_the_spread_library(window):
+def test_new_spread_and_open_library(window):
     buttons = welcome(window).buttons
     buttons[3].click()
     assert isinstance(window.tab_widget.currentWidget(), SpreadTab)
@@ -174,7 +174,7 @@ def test_new_spread_and_the_spread_library(window):
     welcome_tab.buttons[4].click()
     library = window.tab_widget.currentWidget()
     assert isinstance(library, LibraryTab)
-    assert library.current_view() == LIBRARY_VIEW_SPREADS
+    assert library.current_view() == LIBRARY_VIEW_DEFAULT
 
 
 def test_the_help_links_open_the_metainfos_urls(window, monkeypatch):
