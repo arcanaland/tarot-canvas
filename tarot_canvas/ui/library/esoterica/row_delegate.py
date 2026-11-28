@@ -14,10 +14,11 @@ from tarot_canvas.ui.library.esoterica.model import (
     RowKind,
     TypeRole,
 )
-from tarot_canvas.ui.library.roles import SELECTED_SUBTITLE_ALPHA, SubtitleRole
+from tarot_canvas.ui.library.roles import SELECTED_SUBTITLE_ALPHA, PinnedRole, SubtitleRole
 from tarot_canvas.ui.library.section_row import is_section, paint_section, section_size_hint
 from tarot_canvas.ui.strings import label_for
 from tarot_canvas.ui.widgets.placeholder_message import tinted_icon
+from tarot_canvas.ui.widgets.reorder_list import GRIP_WIDTH, paint_grip
 
 GENERIC_ICON = files("tarot_canvas.resources.icons").joinpath("esoterica.svg")
 
@@ -51,6 +52,7 @@ def type_icon(source_type):
 
 @dataclass(frozen=True)
 class SourceRowLayout:
+    grip: QRect  # null unless the row is pinned
     icon: QRect
     title: QRect
     subtitle: QRect
@@ -91,7 +93,15 @@ class SourceRowDelegate(QStyledItemDelegate):
         title_font, small_font = self._fonts(option, selected)
         title_height, small_height = self._line_heights(option)
 
+        # While a pinned row is shown every row keeps the grip's column, so icons and names
+        # line up across sections; without one the rows are as they were before pins
+        grip = QRect()
         left = rect.left() + units.LARGE_SPACING
+        if index.model().shows_pins():
+            left += GRIP_WIDTH + units.SMALL_SPACING
+            if index.data(PinnedRole):
+                grip = QRect(rect.left() + units.SMALL_SPACING, 0, GRIP_WIDTH, ICON_SIZE)
+                grip.moveCenter(QPoint(grip.center().x(), centre_y))
         right = rect.right() + 1 - units.LARGE_SPACING
 
         icon = QRect(left, 0, ICON_SIZE, ICON_SIZE)
@@ -124,7 +134,7 @@ class SourceRowDelegate(QStyledItemDelegate):
         top = centre_y - (title_height + small_height) // 2
         title = QRect(text_left, top, width, title_height)
         subtitle = QRect(text_left, title.bottom() + 1, width, small_height)
-        return SourceRowLayout(icon, title, subtitle, strip, count, checkbox)
+        return SourceRowLayout(grip, icon, title, subtitle, strip, count, checkbox)
 
     def paint(self, painter, option, index):
         if is_section(index):
@@ -147,6 +157,8 @@ class SourceRowDelegate(QStyledItemDelegate):
         else:
             dim_colour = palette.placeholderText().color()
 
+        if not layout.grip.isNull():
+            paint_grip(painter, layout.grip, palette)
         if kind == RowKind.SOURCE:
             icon = type_icon(index.data(TypeRole))
             if icon is not None:

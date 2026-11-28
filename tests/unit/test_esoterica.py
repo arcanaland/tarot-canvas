@@ -6,7 +6,11 @@ from tarot_canvas.models.card_ids import CANONICAL_CARD_IDS
 from tarot_canvas.models.coverage import CellState
 from tarot_canvas.models.esoterica import EsotericaManager, NotRead, NotReadReason
 from tarot_canvas.models.esoterica_events import esoterica_events
-from tarot_canvas.models.library_curation import set_esoterica_disabled
+from tarot_canvas.models.library_curation import (
+    set_esoterica_disabled,
+    set_esoterica_pin_order,
+    set_esoterica_pinned,
+)
 
 FROM_PATH = object()
 
@@ -206,6 +210,67 @@ def test_an_unknown_identifier_in_the_disabled_list_is_harmless(root):
 
     assert manager.has_enabled_sources()
     assert [r.name for r in manager.read_card("major_arcana.00")] == ["a"]
+
+
+# -- the one order --------------------------------------------------------------------------
+
+
+def named(name):
+    return f'[meta]\nname = "{name}"\n{fool(name)}'
+
+
+@pytest.fixture
+def unordered(roots):
+    """Four sources whose names sort opposite to their roots and paths"""
+    user, shared, _ = roots
+    write(user, "a.toml", named("delta"), identifier="x/delta")
+    write(user, "books/b.toml", named("Charlie"), identifier="x/charlie")
+    write(shared, "a.toml", named("bravo"), identifier="x/bravo")
+    write(shared, "z.toml", named("Alpha"), identifier="x/alpha")
+    return EsotericaManager(roots)
+
+
+def identifiers(manager):
+    return [key for key, _ in manager.in_order()]
+
+
+def test_without_pins_sources_are_in_name_order_whatever_their_root_or_path(unordered):
+    assert list(unordered.sources) == ["x/delta", "x/charlie", "x/bravo", "x/alpha"]
+    assert identifiers(unordered) == ["x/alpha", "x/bravo", "x/charlie", "x/delta"]
+    assert [r.name for r in unordered.read_card("major_arcana.00")] == [
+        "Alpha",
+        "bravo",
+        "Charlie",
+        "delta",
+    ]
+
+
+def test_a_name_tie_is_broken_by_identifier(root):
+    write(root, "a.toml", named("Same"), identifier="x/2")
+    write(root, "b.toml", named("same"), identifier="x/1")
+
+    assert identifiers(EsotericaManager([root])) == ["x/1", "x/2"]
+
+
+def test_pinned_sources_lead_in_pin_order(unordered):
+    set_esoterica_pinned("x/charlie", True)
+    set_esoterica_pinned("x/bravo", True)
+
+    assert identifiers(unordered) == ["x/charlie", "x/bravo", "x/alpha", "x/delta"]
+
+
+def test_a_disabled_pinned_source_is_in_order_but_not_read(unordered):
+    set_esoterica_pinned("x/delta", True)
+    set_esoterica_disabled(["x/delta"])
+
+    assert identifiers(unordered)[0] == "x/delta"
+    assert [key for key, _ in unordered._enabled()] == ["x/alpha", "x/bravo", "x/charlie"]
+
+
+def test_a_pin_for_a_source_not_read_is_ignored(unordered):
+    set_esoterica_pin_order(["x/from-another-machine", "x/delta"])
+
+    assert identifiers(unordered) == ["x/delta", "x/alpha", "x/bravo", "x/charlie"]
 
 
 def test_reload_finds_a_new_file_and_says_so_once(root, qtbot):

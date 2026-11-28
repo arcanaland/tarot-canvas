@@ -322,3 +322,35 @@ def set_esoterica_disabled(ids):
     if _write(change):
         get_settings().remove(LEGACY_ESOTERICA_DISABLED_KEY)
     esoterica_events().sources_changed.emit()
+
+
+def esoterica_pins():
+    """The identifiers of the pinned esoterica sources, first pinned first"""
+    return keys(ESOTERICA, PINNED)
+
+
+def set_esoterica_pinned(identifier, pinned):
+    """A new pin goes last; pinning leaves disabled alone"""
+    if not identifier:
+        log.error("Refusing to pin or unpin an esoterica source without an identifier")
+        return
+    if pinned:
+        changed = update(ESOTERICA, add=[(PINNED, identifier)])
+    else:
+        changed = update(ESOTERICA, remove=[(PINNED, identifier)])
+    if changed:
+        esoterica_events().sources_changed.emit()
+
+
+def set_esoterica_pin_order(identifiers):
+    """identifiers replace the pinned list, identifiers this run didn't read included"""
+    identifiers = [key for key in dict.fromkeys(identifiers) if key]
+
+    def change(table):
+        if keys_in(table, ESOTERICA, PINNED) == identifiers:
+            return False
+        _set_list(table, ESOTERICA, PINNED, identifiers)
+        return True
+
+    if _write(change):
+        esoterica_events().sources_changed.emit()
