@@ -3,9 +3,14 @@ from enum import Enum
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, Qt
 
 from tarot_canvas.models.coverage import CellState
-from tarot_canvas.models.library_curation import esoterica_disabled, set_esoterica_disabled
-from tarot_canvas.ui.library.roles import SectionRole, SubtitleRole
-from tarot_canvas.ui.strings import label_for, license_name
+from tarot_canvas.models.library_curation import (
+    esoterica_disabled,
+    esoterica_pins,
+    set_esoterica_disabled,
+    set_esoterica_pin_order,
+)
+from tarot_canvas.ui.library.roles import PinnedRole, SectionRole, SubtitleRole
+from tarot_canvas.ui.strings import SPREADS, label_for, license_name
 
 KindRole = Qt.ItemDataRole.UserRole + 31
 NotReadRole = Qt.ItemDataRole.UserRole + 33
@@ -14,6 +19,7 @@ CoverageRole = Qt.ItemDataRole.UserRole + 35
 CountRole = Qt.ItemDataRole.UserRole + 36
 TypeRole = Qt.ItemDataRole.UserRole + 37
 
+SECTION_PINNED = "pinned"
 SECTION_INSTALLED = "installed"
 SECTION_NOT_READ = "not_read"
 
@@ -45,13 +51,15 @@ def filled_count(states):
 
 
 class EsotericaListModel(QAbstractListModel):
-    """Every source the manager read, then every file it skipped, each under a section row"""
+    """Every source the manager read"""
 
     def __init__(self, manager, parent=None):
         super().__init__(parent)
         self._manager = manager
         self._search = ""
         self._disabled = set()
+        self._pinned = set()  # the pinned identifiers this run read
+        self._shows_pins = False
         self._rows = []  # (RowKind, payload)
         self._rebuild()
 
@@ -78,19 +86,25 @@ class EsotericaListModel(QAbstractListModel):
 
     def _rebuild(self):
         self._disabled = set(esoterica_disabled())
+        self._pinned = set(esoterica_pins()) & set(self._manager.sources)
         folded = self._search.casefold()
 
-        installed = [
+        shown = [
             (identifier, source)
-            for identifier, source in self._manager.sources.items()
+            for identifier, source in self._manager.in_order()
             if _matches(folded, source["name"], source["author"], identifier)
         ]
-        installed.sort(key=lambda pair: pair[1]["name"].casefold())
+        pinned = [pair for pair in shown if pair[0] in self._pinned]
+        installed = [pair for pair in shown if pair[0] not in self._pinned]
         not_read = [item for item in self._manager.not_read if _matches(folded, item.path.name)]
         not_read.sort(key=lambda item: str(item.path))
 
         self._rows = []
         # A section with no rows has no heading
+        self._shows_pins = bool(pinned)
+        if pinned:
+            self._rows.append((RowKind.SECTION, SECTION_PINNED))
+            self._rows.extend((RowKind.SOURCE, pair) for pair in pinned)
         if installed:
             self._rows.append((RowKind.SECTION, SECTION_INSTALLED))
             self._rows.extend((RowKind.SOURCE, pair) for pair in installed)
@@ -115,6 +129,28 @@ class EsotericaListModel(QAbstractListModel):
                 return self.index(row, 0)
         return QModelIndex()
 
+    def shows_pins(self):
+        """Whether any pinned row is shown, so rows make room for its grip"""
+        return self._shows_pins
+
+    def pinned_rows(self):
+        """The rows of the pinned sources, an empty range when none is shown"""
+        rows = [
+            row
+            for row, (kind, payload) in enumerate(self._rows)
+            if kind == RowKind.SOURCE and payload[0] in self._pinned
+        ]
+        return range(rows[0], rows[-1] + 1) if rows else range(0)
+
+    def can_move(self):
+        """A filtered list's neighbours may not be neighbours in the real order"""
+        return not self._search
+
+    def accepts_drop_at(self, destination):
+        """Whether a pinned row can land before destination"""
+        rows = self.pinned_rows()
+        return self.can_move() and bool(rows) and rows.start <= destination <= rows.stop
+
     def rowCount(self, parent=None):
         if parent is not None and parent.isValid():
             return 0
@@ -122,15 +158,44 @@ class EsotericaListModel(QAbstractListModel):
 
     def flags(self, index):
         if not index.isValid():
-            return Qt.ItemFlag.NoItemFlags
-        kind, _ = self._rows[index.row()]
+            return Qt.ItemFlag.ItemIsDropEnabled
+        kind, payload = self._rows[index.row()]
         if kind == RowKind.SECTION:
             # Drawn by the delegate, but never selected, focused or activated
             return Qt.ItemFlag.NoItemFlags
         flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
         if kind == RowKind.SOURCE:
             flags |= Qt.ItemFlag.ItemIsUserCheckable
+            if payload[0] in self._pinned and self.can_move():
+                flags |= Qt.ItemFlag.ItemIsDragEnabled
         return flags
+
+    def supportedDropActions(self):
+        return Qt.DropAction.MoveAction
+
+    def moveRows(self, source_parent, source, count, destination_parent, destination):
+        """Move one pinned row to land before destination, within the pinned rows, and write
+        the new pin order"""
+        rows = self.pinned_rows()
+        if (
+            count != 1
+            or source not in rows
+            or not self.accepts_drop_at(destination)
+            or not self.beginMoveRows(
+                source_parent, source, source, destination_parent, destination
+            )
+        ):
+            return False
+        row = self._rows.pop(source)
+        self._rows.insert(destination - 1 if destination > source else destination, row)
+        self.endMoveRows()
+
+        moved = [payload[0] for kind, payload in self._rows if kind == RowKind.SOURCE]
+        moved = [identifier for identifier in moved if identifier in self._pinned]
+        # Pins this run didn't read are inert, so they keep their order after the rest
+        unread = [identifier for identifier in esoterica_pins() if identifier not in self._pinned]
+        set_esoterica_pin_order(moved + unread)
+        return True
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid() or not 0 <= index.row() < len(self._rows):
@@ -143,6 +208,8 @@ class EsotericaListModel(QAbstractListModel):
             return kind == RowKind.SECTION
         if kind == RowKind.SECTION:
             if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole):
+                if payload == SECTION_PINNED:
+                    return SPREADS["section_pinned"]
                 return label_for(f"library.section.{payload}")
             return None
         if kind == RowKind.NOT_READ:
@@ -159,6 +226,8 @@ class EsotericaListModel(QAbstractListModel):
             return Qt.CheckState.Unchecked if off else Qt.CheckState.Checked
         if role == IdentifierRole:
             return identifier
+        if role == PinnedRole:
+            return identifier in self._pinned
         if role == CoverageRole:
             return source.get("coverage")
         if role == CountRole:

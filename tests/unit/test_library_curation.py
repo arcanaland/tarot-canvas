@@ -223,6 +223,84 @@ def test_turning_every_source_back_on_retires_the_qsettings_list(curation_file):
     assert not get_settings().contains(LEGACY)
 
 
+# -- esoterica's pinned sources -----------------------------------------------------------
+
+
+def test_esoterica_pins_are_kept_in_the_order_they_were_pinned(curation_file, emitted):
+    curation.set_esoterica_pinned("b/second", True)
+    curation.set_esoterica_pinned("a/first", True)
+
+    assert curation.esoterica_pins() == ["b/second", "a/first"]
+    assert stored(curation_file) == {"esoterica": {"pinned": ["b/second", "a/first"]}}
+    assert emitted == ["esoterica"] * 2
+
+
+def test_pinning_an_esoterica_source_again_moves_it_to_the_end(curation_file):
+    for identifier in ("a/one", "b/two", "c/three"):
+        curation.set_esoterica_pinned(identifier, True)
+
+    curation.set_esoterica_pinned("a/one", False)
+    curation.set_esoterica_pinned("a/one", True)
+
+    assert curation.esoterica_pins() == ["b/two", "c/three", "a/one"]
+
+
+def test_unpinning_the_last_esoterica_source_empties_the_table(curation_file, emitted):
+    curation.set_esoterica_pinned("a/one", True)
+    curation.set_esoterica_pinned("a/one", False)
+
+    assert stored(curation_file) == {}
+    assert emitted == ["esoterica"] * 2
+
+
+def test_the_esoterica_pin_order_is_replaced(curation_file, emitted):
+    for identifier in ("a/one", "b/two", "c/three"):
+        curation.set_esoterica_pinned(identifier, True)
+    emitted.clear()
+
+    curation.set_esoterica_pin_order(["c/three", "a/one", "b/two"])
+
+    assert curation.esoterica_pins() == ["c/three", "a/one", "b/two"]
+    assert emitted == ["esoterica"]
+
+
+def test_an_esoterica_pin_change_that_changes_nothing_says_nothing(curation_file, emitted):
+    curation.set_esoterica_pinned("a/one", False)
+    curation.set_esoterica_pin_order([])
+    assert not curation_file.exists()
+
+    curation.set_esoterica_pinned("a/one", True)
+    emitted.clear()
+    curation.set_esoterica_pinned("a/one", True)
+    curation.set_esoterica_pin_order(["a/one"])
+
+    assert emitted == []
+
+
+@pytest.mark.parametrize("identifier", [None, ""])
+def test_an_esoterica_source_without_an_identifier_is_not_pinned(
+    curation_file, emitted, caplog, identifier
+):
+    curation.set_esoterica_pinned(identifier, True)
+
+    assert not curation_file.exists()
+    assert emitted == []
+    assert len(caplog.records) == 1
+
+
+def test_pinning_and_disabling_an_esoterica_source_are_independent(curation_file):
+    curation.set_esoterica_disabled(["a/one"])
+    curation.set_esoterica_pinned("a/one", True)
+    assert (curation.esoterica_disabled(), curation.esoterica_pins()) == (["a/one"], ["a/one"])
+
+    curation.set_esoterica_disabled([])
+    assert (curation.esoterica_disabled(), curation.esoterica_pins()) == ([], ["a/one"])
+
+    curation.set_esoterica_disabled(["a/one"])
+    curation.set_esoterica_pinned("a/one", False)
+    assert (curation.esoterica_disabled(), curation.esoterica_pins()) == (["a/one"], [])
+
+
 def test_a_handmade_deck_is_its_folder_name_under_decks(curation_file, tmp_path):
     folder = tmp_path / "decks" / "my-tarot-0a1b2c3d"
     folder.mkdir(parents=True)

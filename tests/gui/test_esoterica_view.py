@@ -1,13 +1,21 @@
 import pytest
-from PyQt6.QtCore import QItemSelectionModel, Qt
-from PyQt6.QtGui import QGuiApplication, QIcon, QPalette
+from PyQt6.QtCore import QItemSelectionModel, QMimeData, QModelIndex, QPoint, QPointF, Qt
+from PyQt6.QtGui import QDropEvent, QGuiApplication, QIcon, QPalette
 from PyQt6.QtWidgets import QStyleOptionViewItem
 
 from tarot_canvas.models.coverage import CellState
 from tarot_canvas.models.esoterica import EsotericaManager
 from tarot_canvas.models.esoterica_events import esoterica_events
-from tarot_canvas.models.library_curation import esoterica_disabled, set_esoterica_disabled
-from tarot_canvas.ui import strings
+from tarot_canvas.models.library_curation import (
+    esoterica_disabled,
+    esoterica_pins,
+    set_esoterica_disabled,
+    set_esoterica_pin_order,
+    set_esoterica_pinned,
+)
+from tarot_canvas.ui import strings, units
+from tarot_canvas.ui.card_view.overview_tab import headline_of
+from tarot_canvas.ui.library.esoterica import page as page_module
 from tarot_canvas.ui.library.esoterica import row_delegate as source_row_delegate
 from tarot_canvas.ui.library.esoterica.model import (
     CountRole,
@@ -17,7 +25,7 @@ from tarot_canvas.ui.library.esoterica.model import (
 )
 from tarot_canvas.ui.library.esoterica.page import EsotericaPage
 from tarot_canvas.ui.library.esoterica.row_delegate import GENERIC_ICON, type_icon
-from tarot_canvas.ui.library.roles import SubtitleRole
+from tarot_canvas.ui.library.roles import PinnedRole, SubtitleRole
 from tarot_canvas.ui.strings import label_for
 from tests.unit.test_esoterica import every_card, write
 
@@ -690,3 +698,427 @@ def test_a_cell_is_named_by_the_pages_deck(qtbot, roots, minimal_deck):
     name = page.details_pane.coverage_grid.card_name("major_arcana.00")
 
     assert name == minimal_deck.find_card("major_arcana.00").display_name
+
+
+# -- pinned sources -------------------------------------------------------------------------
+
+
+def keyworded(name, keywords, extra=""):
+    return (
+        f'[meta]\nname = "{name}"\n{extra}'
+        f'[card."major_arcana.00".passages]\nkeywords = ["{keywords}"]\n'
+    )
+
+
+@pytest.fixture
+def four(roots):
+    """Four sources whose names sort opposite to their paths, and one skipped file"""
+    user, _ = roots
+    for path, name in (("a", "Delta"), ("b", "Charlie"), ("c", "Bravo"), ("d", "Alpha")):
+        write(user, f"{path}.toml", keyworded(name, name.lower()), identifier=f"me/{name.lower()}")
+    write(user, "anonymous.toml", FOOL, identifier=None)
+    return EsotericaManager(roots)
+
+
+def make_page(qtbot, manager):
+    page = EsotericaPage(manager)
+    qtbot.addWidget(page)
+    page.resize(800, 600)
+    page.show()
+    qtbot.waitExposed(page)
+    return page
+
+
+def pin(*identifiers):
+    for identifier in identifiers:
+        set_esoterica_pinned(identifier, True)
+
+
+def sources_shown(page):
+    return [name for kind, name in rows(page) if kind == RowKind.SOURCE]
+
+
+PINNED = strings.SPREADS["section_pinned"]
+INSTALLED = label_for("library.section.installed")
+
+
+def test_with_no_pins_sources_are_in_name_order_and_there_is_no_pinned_heading(qtbot, four):
+    page = make_page(qtbot, four)
+
+    assert rows(page)[:5] == [
+        (RowKind.SECTION, INSTALLED),
+        (RowKind.SOURCE, "Alpha"),
+        (RowKind.SOURCE, "Bravo"),
+        (RowKind.SOURCE, "Charlie"),
+        (RowKind.SOURCE, "Delta"),
+    ]
+    assert not any(row_of(page, name).data(PinnedRole) for name in sources_shown(page))
+
+
+def test_a_pinned_source_sits_under_pinned_above_installed_in_pin_order(qtbot, four):
+    pin("me/delta", "me/bravo")
+    page = make_page(qtbot, four)
+
+    assert rows(page) == [
+        (RowKind.SECTION, PINNED),
+        (RowKind.SOURCE, "Delta"),
+        (RowKind.SOURCE, "Bravo"),
+        (RowKind.SECTION, INSTALLED),
+        (RowKind.SOURCE, "Alpha"),
+        (RowKind.SOURCE, "Charlie"),
+        (RowKind.SECTION, label_for("library.section.not_read")),
+        (RowKind.NOT_READ, "anonymous.toml"),
+    ]
+    assert [row_of(page, name).data(PinnedRole) for name in sources_shown(page)] == [
+        True,
+        True,
+        False,
+        False,
+    ]
+
+
+def test_a_disabled_pinned_source_is_under_pinned_and_unchecked(qtbot, four):
+    pin("me/delta")
+    set_esoterica_disabled(["me/delta"])
+    page = make_page(qtbot, four)
+
+    assert rows(page)[:2] == [(RowKind.SECTION, PINNED), (RowKind.SOURCE, "Delta")]
+    check = row_of(page, "Delta").data(Qt.ItemDataRole.CheckStateRole)
+    assert check == Qt.CheckState.Unchecked
+
+
+def test_search_keeps_the_sections_and_their_order(qtbot, four):
+    pin("me/delta", "me/charlie")
+    page = make_page(qtbot, four)
+
+    page.list_model.set_search("l")  # every name but Bravo
+
+    assert rows(page)[:5] == [
+        (RowKind.SECTION, PINNED),
+        (RowKind.SOURCE, "Delta"),
+        (RowKind.SOURCE, "Charlie"),
+        (RowKind.SECTION, INSTALLED),
+        (RowKind.SOURCE, "Alpha"),
+    ]
+
+
+# -- the row menu ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def theme_icons(monkeypatch):
+    """The theme icon names the page's menus ask for"""
+    asked = []
+    real = page_module.QIcon
+
+    class Recording:
+        @staticmethod
+        def fromTheme(name):
+            asked.append(name)
+            return real()
+
+    monkeypatch.setattr(page_module, "QIcon", Recording)
+    return asked
+
+
+def menu_items(menu):
+    return [(action.text(), action.isEnabled()) for action in menu.actions()]
+
+
+def trigger(menu, text):
+    next(action for action in menu.actions() if action.text() == text).trigger()
+
+
+def test_an_unpinned_source_offers_pin_and_pinning_keeps_it_selected(qtbot, four, theme_icons):
+    pin("me/delta")
+    page = make_page(qtbot, four)
+    page.select("me/alpha")
+
+    menu = page.row_menu(row_of(page, "Alpha"))
+    assert menu_items(menu) == [(strings.SPREADS["pin"], True)]
+    assert theme_icons == ["window-pin"]
+
+    trigger(menu, strings.SPREADS["pin"])
+
+    assert esoterica_pins() == ["me/delta", "me/alpha"]
+    assert sources_shown(page)[:2] == ["Delta", "Alpha"]
+    assert page.list_view.currentIndex().data(IdentifierRole) == "me/alpha"
+    assert page.list_view.selectionModel().isSelected(page.list_view.currentIndex())
+
+
+def test_a_pinned_source_offers_move_up_move_down_and_unpin(qtbot, four, theme_icons):
+    pin("me/delta", "me/bravo", "me/alpha")
+    page = make_page(qtbot, four)
+    up, down, unpin = (
+        strings.SPREADS["move_earlier"],
+        strings.SPREADS["move_later"],
+        strings.SPREADS["unpin"],
+    )
+
+    first = page.row_menu(row_of(page, "Delta"))
+    middle = page.row_menu(row_of(page, "Bravo"))
+    last = page.row_menu(row_of(page, "Alpha"))
+
+    assert menu_items(first) == [(up, False), (down, True), ("", True), (unpin, True)]
+    assert menu_items(middle) == [(up, True), (down, True), ("", True), (unpin, True)]
+    assert menu_items(last) == [(up, True), (down, False), ("", True), (unpin, True)]
+    assert first.actions()[2].isSeparator()
+    assert theme_icons[:3] == ["go-up", "go-down", "window-unpin"]
+
+    trigger(middle, unpin)
+    assert esoterica_pins() == ["me/delta", "me/alpha"]
+
+
+def test_a_heading_and_a_skipped_file_have_no_menu(qtbot, four):
+    pin("me/delta")
+    page = make_page(qtbot, four)
+
+    assert page.row_menu(page.list_model.index(0, 0)) is None
+    assert page.row_menu(row_of(page, "anonymous.toml")) is None
+
+
+def test_while_searching_the_move_items_are_disabled(qtbot, four):
+    pin("me/delta", "me/charlie")
+    page = make_page(qtbot, four)
+    page.list_model.set_search("l")
+
+    menu = page.row_menu(row_of(page, "Delta"))
+
+    assert menu_items(menu)[:2] == [
+        (strings.SPREADS["move_earlier"], False),
+        (strings.SPREADS["move_later"], False),
+    ]
+
+
+# -- moving pinned sources ------------------------------------------------------------------
+
+
+@pytest.fixture
+def arranged(qtbot, four):
+    """Three pinned, Delta then Bravo then Alpha, and Charlie installed"""
+    pin("me/delta", "me/bravo", "me/alpha")
+    return make_page(qtbot, four)
+
+
+def alt(qtbot, page, key):
+    qtbot.keyClick(page.list_view, key, Qt.KeyboardModifier.AltModifier)
+
+
+def current(page):
+    return page.list_view.currentIndex().data(IdentifierRole)
+
+
+def test_alt_down_swaps_the_first_pinned_with_the_second_and_keeps_it_selected(qtbot, arranged):
+    arranged.select("me/delta")
+
+    alt(qtbot, arranged, Qt.Key.Key_Down)
+
+    assert esoterica_pins() == ["me/bravo", "me/delta", "me/alpha"]
+    assert sources_shown(arranged)[:3] == ["Bravo", "Delta", "Alpha"]
+    assert current(arranged) == "me/delta"
+    assert arranged.list_view.selectionModel().isSelected(arranged.list_view.currentIndex())
+
+    alt(qtbot, arranged, Qt.Key.Key_Up)
+    assert esoterica_pins() == ["me/delta", "me/bravo", "me/alpha"]
+    assert current(arranged) == "me/delta"
+
+
+def test_alt_arrows_stop_at_the_ends_of_pinned(qtbot, arranged):
+    arranged.select("me/alpha")
+    alt(qtbot, arranged, Qt.Key.Key_Down)
+    arranged.select("me/delta")
+    alt(qtbot, arranged, Qt.Key.Key_Up)
+
+    assert esoterica_pins() == ["me/delta", "me/bravo", "me/alpha"]
+    assert rows(arranged)[0] == (RowKind.SECTION, PINNED)
+    assert sources_shown(arranged) == ["Delta", "Bravo", "Alpha", "Charlie"]
+
+
+def test_alt_arrows_move_no_installed_row(qtbot, arranged):
+    arranged.select("me/charlie")
+
+    alt(qtbot, arranged, Qt.Key.Key_Up)
+    alt(qtbot, arranged, Qt.Key.Key_Down)
+
+    assert sources_shown(arranged) == ["Delta", "Bravo", "Alpha", "Charlie"]
+    assert esoterica_pins() == ["me/delta", "me/bravo", "me/alpha"]
+
+
+def test_a_move_across_the_pinned_border_is_refused_and_writes_nothing(qtbot, arranged):
+    model = arranged.list_model
+    pinned, charlie = model.pinned_rows(), row_of(arranged, "Charlie").row()
+    before = rows(arranged)
+
+    assert not model.moveRow(QModelIndex(), charlie, QModelIndex(), pinned.start)
+    assert not model.moveRow(QModelIndex(), pinned.start, QModelIndex(), charlie + 1)
+    assert not model.moveRow(QModelIndex(), pinned.start, QModelIndex(), 0)
+
+    assert rows(arranged) == before
+    assert esoterica_pins() == ["me/delta", "me/bravo", "me/alpha"]
+
+
+def test_only_pinned_rows_can_be_picked_up(qtbot, arranged):
+    def draggable(name):
+        return bool(row_of(arranged, name).flags() & Qt.ItemFlag.ItemIsDragEnabled)
+
+    assert [draggable(name) for name in ("Delta", "Bravo", "Alpha", "Charlie")] == [
+        True,
+        True,
+        True,
+        False,
+    ]
+    assert not arranged.list_model.index(0, 0).flags() & Qt.ItemFlag.ItemIsDragEnabled
+    assert not row_of(arranged, "anonymous.toml").flags() & Qt.ItemFlag.ItemIsDragEnabled
+
+
+def lower_half(view, index):
+    rect = view.visualRect(index)
+    return QPoint(rect.center().x(), rect.bottom() - 1)
+
+
+def test_a_drop_within_pinned_moves_the_row_and_is_not_reported_as_a_move(qtbot, arranged):
+    view = arranged.list_view
+    arranged.select("me/delta")
+    count = arranged.list_model.rowCount()
+
+    event = QDropEvent(
+        QPointF(lower_half(view, row_of(arranged, "Alpha"))),
+        Qt.DropAction.MoveAction,
+        QMimeData(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    view.dropEvent(event)
+
+    assert esoterica_pins() == ["me/bravo", "me/alpha", "me/delta"]
+    assert sources_shown(arranged)[:3] == ["Bravo", "Alpha", "Delta"]
+    assert event.isAccepted()
+    assert event.dropAction() != Qt.DropAction.MoveAction
+    assert arranged.list_model.rowCount() == count
+
+
+def test_a_drop_below_pinned_is_refused(qtbot, arranged):
+    view = arranged.list_view
+    arranged.select("me/delta")
+
+    event = QDropEvent(
+        QPointF(lower_half(view, row_of(arranged, "Charlie"))),
+        Qt.DropAction.MoveAction,
+        QMimeData(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    view.dropEvent(event)
+
+    assert esoterica_pins() == ["me/delta", "me/bravo", "me/alpha"]
+
+
+def test_while_searching_no_pinned_row_moves(qtbot, arranged):
+    arranged.list_model.set_search("a")
+    arranged.select("me/delta")
+
+    assert not row_of(arranged, "Delta").flags() & Qt.ItemFlag.ItemIsDragEnabled
+    alt(qtbot, arranged, Qt.Key.Key_Down)
+
+    assert esoterica_pins() == ["me/delta", "me/bravo", "me/alpha"]
+
+
+def test_the_menus_move_items_do_what_alt_arrows_do(qtbot, arranged):
+    arranged.select("me/delta")
+
+    trigger(arranged.row_menu(row_of(arranged, "Delta")), strings.SPREADS["move_later"])
+    assert esoterica_pins() == ["me/bravo", "me/delta", "me/alpha"]
+    assert current(arranged) == "me/delta"
+
+    trigger(arranged.row_menu(row_of(arranged, "Delta")), strings.SPREADS["move_earlier"])
+    assert esoterica_pins() == ["me/delta", "me/bravo", "me/alpha"]
+
+
+def test_unread_pins_keep_their_place_after_the_read_ones_when_a_move_is_written(qtbot, four):
+    set_esoterica_pin_order(["x/gone", "me/delta", "x/elsewhere", "me/bravo"])
+    page = make_page(qtbot, four)
+    page.select("me/delta")
+
+    alt(qtbot, page, Qt.Key.Key_Down)
+
+    assert esoterica_pins() == ["me/bravo", "me/delta", "x/gone", "x/elsewhere"]
+
+
+def test_after_a_move_the_card_and_its_headline_follow_the_new_order(qtbot, arranged, four):
+    def read():
+        return four.read_card("major_arcana.00")
+
+    assert headline_of(read())[0].name == "Delta"
+
+    arranged.select("me/delta")
+    alt(qtbot, arranged, Qt.Key.Key_Down)
+
+    assert [reading.name for reading in read()] == ["Bravo", "Delta", "Alpha", "Charlie"]
+    assert headline_of(read())[0].name == "Bravo"
+
+
+def test_the_library_lists_sources_in_the_order_a_card_reads_them(qtbot, roots):
+    """Pinned in a moved order, unpinned, disabled and about-a-deck sources, all on one card"""
+    user, bundled = roots
+    about = 'related = [{ rel = "about", target = "x/deck/mine" }]\n'
+    for root, path, name, extra in (
+        (user, "a.toml", "Echo", ""),
+        (user, "b.toml", "Delta", about),
+        (user, "books/c.toml", "Charlie", ""),
+        (bundled, "d.toml", "Bravo", about),
+        (bundled, "e.toml", "Alpha", ""),
+        (bundled, "f.toml", "Foxtrot", ""),
+    ):
+        write(root, path, keyworded(name, name, extra), identifier=f"me/{name.lower()}")
+    manager = EsotericaManager(roots)
+    pin("me/echo", "me/alpha", "me/delta")
+    set_esoterica_disabled(["me/charlie", "me/alpha"])
+    page = make_page(qtbot, manager)
+    page.select("me/delta")
+    trigger(page.row_menu(row_of(page, "Delta")), strings.SPREADS["move_earlier"])
+
+    listed = [
+        index.data()
+        for index in map(
+            lambda row: page.list_model.index(row, 0), range(page.list_model.rowCount())
+        )
+        if index.data(KindRole) == RowKind.SOURCE
+        and index.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Checked
+    ]
+
+    assert listed == ["Echo", "Delta", "Bravo", "Foxtrot"]
+    assert [reading.name for reading in manager.read_card("major_arcana.00")] == listed
+
+
+def test_only_a_pinned_row_has_a_grip_and_every_row_keeps_its_column(qtbot, arranged):
+    def layout(name):
+        index = row_of(arranged, name)
+        return arranged.row_delegate._layout(option_for(arranged, index), index)
+
+    pinned, installed, skipped = layout("Delta"), layout("Charlie"), layout("anonymous.toml")
+
+    assert not pinned.grip.isNull()
+    assert installed.grip.isNull() and skipped.grip.isNull()
+    assert pinned.grip.right() < pinned.icon.left()
+    assert pinned.icon.left() == installed.icon.left() == skipped.icon.left()
+
+
+def test_without_a_pinned_row_shown_no_row_makes_room_for_a_grip(qtbot, four):
+    page = make_page(qtbot, four)
+
+    for name in ("Alpha", "Delta", "anonymous.toml"):
+        index = row_of(page, name)
+        option = option_for(page, index)
+        layout = page.row_delegate._layout(option, index)
+        assert layout.grip.isNull()
+        assert layout.icon.left() == option.rect.left() + units.LARGE_SPACING
+
+
+def test_a_search_that_hides_every_pinned_row_drops_the_grip_column(qtbot, arranged):
+    arranged.list_model.set_search("charlie")
+    index = row_of(arranged, "Charlie")
+    option = option_for(arranged, index)
+
+    layout = arranged.row_delegate._layout(option, index)
+
+    assert layout.icon.left() == option.rect.left() + units.LARGE_SPACING

@@ -22,7 +22,7 @@ from tarot_canvas.models.esoterica_registry import (
     role_of,
     sort_key,
 )
-from tarot_canvas.models.library_curation import esoterica_disabled
+from tarot_canvas.models.library_curation import esoterica_disabled, esoterica_pins
 from tarot_canvas.utils.path_helper import get_esoterica_directories
 
 log = logging.getLogger(__name__)
@@ -97,6 +97,8 @@ class SourceReading:
     groups: tuple[GroupReading, ...]
     # The source is about the deck being read for
     about_deck: bool = False
+    # The user pinned the source in the Library
+    pinned: bool = False
     # The canonical ID the entries were read from, when it isn't the card's
     written_at: str | None = None
     # The source and the deck are of patterns with no known seating between them
@@ -435,8 +437,7 @@ class EsotericaManager:
     def __init__(self, roots=None):
         # None means the path helper's roots, looked up again at each load
         self._roots = roots
-        # Keyed by [meta].identifier: in root order, then by path within a root.
-        # Disabled sources are kept; they are filtered out on each read.
+        # Keyed by [meta].identifier
         self.sources = {}
         # Sources skipped for a reason worth showing, in root order, then by path
         self.not_read = []
@@ -503,9 +504,20 @@ class EsotericaManager:
         self.load_sources(self._roots)
         esoterica_events().sources_changed.emit()
 
+    def in_order(self):
+        """[(identifier, source), ...] for every source read"""
+        pins = [key for key in esoterica_pins() if key in self.sources]
+        pinned = set(pins)
+        rest = sorted(
+            (key for key in self.sources if key not in pinned),
+            key=lambda key: (self.sources[key]["name"].casefold(), key),
+        )
+        return [(key, self.sources[key]) for key in (*pins, *rest)]
+
     def _enabled(self):
+        """[(identifier, source), ...] in in_order()'s order, without the disabled"""
         disabled = set(esoterica_disabled())
-        return [source for key, source in self.sources.items() if key not in disabled]
+        return [(key, source) for key, source in self.in_order() if key not in disabled]
 
     def has_sources(self):
         """Whether any source could be read, enabled or not. A file with no identifier, or in
@@ -518,24 +530,32 @@ class EsotericaManager:
 
     def families_present(self):
         """The family ids (and `groups`) some enabled source has on some card or group"""
-        return frozenset().union(*(source["families"] for source in self._enabled()))
+        return frozenset().union(*(source["families"] for _, source in self._enabled()))
 
     def read_card(self, card_id, deck=None):
-        """
-        What every source says about a card. Given the deck it is shown on, a source about
-        another deck is left out, one about this deck comes first, and a card is read from
-        where the source's pattern seats it.
-        """
+        """What every enabled source says about a card"""
         canonical = str(card_id).split(":", 1)[0]
 
+        pins = set(esoterica_pins())
         sources = self._enabled()
         if deck is not None:
             identifier = deck.metadata.identifier
-            sources = [source for source in sources if _is_shown_on(source, identifier)]
-            sources.sort(key=lambda source: identifier not in _decks_about(source))
+            sources = [
+                (key, source)
+                for key, source in sources
+                if key in pins or _is_shown_on(source, identifier)
+            ]
+
+            def tier(item):
+                key, source = item
+                if key in pins:
+                    return 0
+                return 1 if identifier in _decks_about(source) else 2
+
+            sources.sort(key=tier)
 
         readings = []
-        for source in sources:
+        for key, source in sources:
             about_deck = False
             written_at, divergent = canonical, False
             if deck is not None:
@@ -553,6 +573,7 @@ class EsotericaManager:
                     entries,
                     groups,
                     about_deck=about_deck,
+                    pinned=key in pins,
                     written_at=written_at if written_at != canonical else None,
                     divergent=divergent,
                     pattern=source["pattern"] if deck is not None else None,

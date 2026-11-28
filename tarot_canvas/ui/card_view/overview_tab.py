@@ -28,15 +28,24 @@ from tarot_canvas.ui.strings import CARD_VIEW, label_for
 HEADLINE_ROLES = (Role.KEYWORDS, Role.EPITHET)
 
 
-def headline_of(readings):
-    """The headline's source and entries, or None. A source about this deck leads with
-    whatever it has, before any other source's keywords."""
+def _first_lead(readings):
+    """The first reading with a headline role, leading with its keywords, or None"""
     for reading in readings:
-        if not reading.about_deck:
-            continue
         for role in HEADLINE_ROLES:
             if (lead := lead_of(reading, (role,))) is not None:
                 return reading, lead[1]
+    return None
+
+
+def headline_of(readings):
+    """The headline's source and entries, or None. A pinned source leads with whatever it
+    has, then a source about this deck, before any other source's keywords."""
+    for tier in (
+        [reading for reading in readings if reading.pinned],
+        [reading for reading in readings if reading.about_deck],
+    ):
+        if (headline := _first_lead(tier)) is not None:
+            return headline
     for role in HEADLINE_ROLES:
         for reading in readings:
             if (lead := lead_of(reading, (role,))) is not None:
@@ -58,7 +67,7 @@ class OverviewTab(QWidget):
         self.subtitle = None
         self.deck_value = None
 
-        # The first source's keywords, and its author (or else its name) under them
+        # headline_of's keywords or epithet, and its source's author (or else name) under them
         self.headline = None
         self.lead = None
         self.headline_source = None

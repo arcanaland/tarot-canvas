@@ -58,6 +58,13 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.10.1" date="2026-12-10" type="development">
+      <description>
+        <ul>
+          <li>Esoterica sources can now be re-arranged.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.10.0" date="2026-11-22" type="stable">
       <description>
         <p>This version allows users to create tarot decks directly in the app.</p>

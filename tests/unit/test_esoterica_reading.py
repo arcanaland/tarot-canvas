@@ -15,7 +15,7 @@ from tarot_canvas.models.esoterica import (
     groups_for,
 )
 from tarot_canvas.models.esoterica_registry import PASSAGES, SYMBOLS, Role
-from tarot_canvas.models.library_curation import set_esoterica_disabled
+from tarot_canvas.models.library_curation import set_esoterica_disabled, set_esoterica_pinned
 
 FROM_PATH = object()
 
@@ -636,10 +636,10 @@ def mixed(root):
     return EsotericaManager([root])
 
 
-def test_without_a_deck_every_source_is_read_as_before(mixed):
+def test_without_a_deck_every_source_is_read_in_name_order(mixed):
     readings = mixed.read_card("major_arcana.08")
 
-    assert names(readings) == ["plain", "mine", "other", "rws"]
+    assert names(readings) == ["mine", "other", "plain", "rws"]
     assert [text(r) for r in readings] == ["Written at 08."] * 4
     assert all(r == SourceReading(r.name, r.author, r.entries, r.groups) for r in readings)
 
@@ -672,10 +672,10 @@ def test_a_source_about_several_decks_is_read_on_each_of_them(root):
 
 def test_a_source_about_a_pattern_is_neither_left_out_nor_put_first(root):
     write(root, "1.toml", seated('name = "plain"'), identifier="plain")
-    write(root, "2.toml", seated(f'name = "pat"\n{related(("about", RWS))}'), identifier="pat")
+    write(root, "0.toml", seated(f'name = "rws"\n{related(("about", RWS))}'), identifier="rws")
     readings = EsotericaManager([root]).read_card("major_arcana.00", deck=stub_deck("x/deck/d"))
 
-    assert names(readings) == ["plain", "pat"]
+    assert names(readings) == ["plain", "rws"]
     assert not any(r.about_deck for r in readings)
 
 
@@ -685,6 +685,74 @@ def test_the_disabled_set_wins_over_a_source_about_this_deck(mixed):
     readings = mixed.read_card("major_arcana.00", deck=stub_deck("x/deck/mine"))
 
     assert names(readings) == ["plain", "rws"]
+
+
+def test_a_pin_outranks_a_source_about_this_deck(mixed):
+    set_esoterica_pinned("plain", True)
+
+    readings = mixed.read_card("major_arcana.00", deck=stub_deck("x/deck/mine"))
+
+    assert names(readings) == ["plain", "mine", "rws"]
+    assert [(r.pinned, r.about_deck) for r in readings] == [
+        (True, False),
+        (False, True),
+        (False, False),
+    ]
+
+
+def test_two_pins_keep_their_pin_order_ahead_of_a_source_about_this_deck(mixed):
+    set_esoterica_pinned("rws", True)
+    set_esoterica_pinned("plain", True)
+
+    readings = mixed.read_card("major_arcana.00", deck=stub_deck("x/deck/mine"))
+
+    assert names(readings) == ["rws", "plain", "mine"]
+
+
+def test_a_pinned_source_about_this_deck_counts_as_pinned(mixed):
+    set_esoterica_pinned("rws", True)
+    set_esoterica_pinned("mine", True)
+
+    readings = mixed.read_card("major_arcana.00", deck=stub_deck("x/deck/mine"))
+
+    assert names(readings) == ["rws", "mine", "plain"]
+    assert readings[1].pinned and readings[1].about_deck
+
+
+def test_a_pinned_source_about_another_deck_is_read_and_comes_first(mixed):
+    set_esoterica_pinned("other", True)
+
+    readings = mixed.read_card("major_arcana.00", deck=stub_deck("x/deck/mine"))
+
+    assert names(readings) == ["other", "mine", "plain", "rws"]
+    assert not readings[0].about_deck
+
+
+def test_an_unpinned_source_about_another_deck_is_still_left_out(mixed):
+    set_esoterica_pinned("plain", True)
+
+    readings = mixed.read_card("major_arcana.00", deck=stub_deck("x/deck/mine"))
+
+    assert "other" not in names(readings)
+
+
+def test_a_disabled_pinned_source_is_left_out(mixed):
+    set_esoterica_pinned("other", True)
+    set_esoterica_disabled(["other"])
+
+    readings = mixed.read_card("major_arcana.00", deck=stub_deck("x/deck/other"))
+
+    assert names(readings) == ["plain", "rws"]
+
+
+def test_without_a_deck_pinned_sources_lead_and_say_so(mixed):
+    set_esoterica_pinned("rws", True)
+
+    readings = mixed.read_card("major_arcana.00")
+
+    assert names(readings) == [key for key, _ in mixed.in_order()]
+    assert names(readings) == ["rws", "mine", "other", "plain"]
+    assert [r.pinned for r in readings] == [True, False, False, False]
 
 
 @pytest.mark.parametrize(("card", "written"), [("08", "11"), ("11", "08")])
