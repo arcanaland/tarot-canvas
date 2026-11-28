@@ -131,7 +131,7 @@ class WelcomeTab(QScrollArea):
         open_saved_reading,
         start_reading,
         new_spread,
-        manage_spreads,
+        open_library,
         show_faqs,
         report_bug,
         show_community,
@@ -175,16 +175,16 @@ class WelcomeTab(QScrollArea):
         open_deck_button.clicked.connect(open_deck)
         new_spread_button = QPushButton(QIcon.fromTheme(SPREAD_ICON), COMMANDS["new_spread"])
         new_spread_button.clicked.connect(new_spread)
-        manage_spreads_button = QPushButton(
-            QIcon.fromTheme(LIBRARY_ICON), MAIN_WINDOW["welcome_manage_spreads"]
+        open_library_button = QPushButton(
+            QIcon.fromTheme(LIBRARY_ICON), MAIN_WINDOW["welcome_open_library"]
         )
-        manage_spreads_button.clicked.connect(manage_spreads)
+        open_library_button.clicked.connect(open_library)
         self.buttons = (
             new_reading,
             new_canvas_button,
             open_deck_button,
             new_spread_button,
-            manage_spreads_button,
+            open_library_button,
         )
 
         self.recent_model = QStandardItemModel(self)
