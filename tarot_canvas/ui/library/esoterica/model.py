@@ -51,9 +51,7 @@ def filled_count(states):
 
 
 class EsotericaListModel(QAbstractListModel):
-    """Every source the manager read in its in_order(), the pinned under their own section
-    and the rest under Installed, then every file it skipped. Only the pinned rows move, and
-    only among themselves."""
+    """Every source the manager read"""
 
     def __init__(self, manager, parent=None):
         super().__init__(parent)

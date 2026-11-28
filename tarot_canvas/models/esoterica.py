@@ -437,9 +437,7 @@ class EsotericaManager:
     def __init__(self, roots=None):
         # None means the path helper's roots, looked up again at each load
         self._roots = roots
-        # Keyed by [meta].identifier: in root order, then by path within a root. The order
-        # they are shown in is in_order()'s. Disabled sources are kept; they are filtered
-        # out on each read.
+        # Keyed by [meta].identifier
         self.sources = {}
         # Sources skipped for a reason worth showing, in root order, then by path
         self.not_read = []
@@ -507,8 +505,7 @@ class EsotericaManager:
         esoterica_events().sources_changed.emit()
 
     def in_order(self):
-        """[(identifier, source), ...] for every source read, disabled ones included: the
-        pinned in pin order, then the rest by name"""
+        """[(identifier, source), ...] for every source read"""
         pins = [key for key in esoterica_pins() if key in self.sources]
         pinned = set(pins)
         rest = sorted(
@@ -536,12 +533,7 @@ class EsotericaManager:
         return frozenset().union(*(source["families"] for _, source in self._enabled()))
 
     def read_card(self, card_id, deck=None):
-        """
-        What every enabled source says about a card, in in_order()'s order. Given the deck it
-        is shown on, pinned sources come first, then those about this deck, then the rest; a
-        source about another deck is left out unless it is pinned, and a card is read from
-        where the source's pattern seats it.
-        """
+        """What every enabled source says about a card"""
         canonical = str(card_id).split(":", 1)[0]
 
         pins = set(esoterica_pins())

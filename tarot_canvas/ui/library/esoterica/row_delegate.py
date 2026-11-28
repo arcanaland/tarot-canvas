@@ -93,8 +93,6 @@ class SourceRowDelegate(QStyledItemDelegate):
         title_font, small_font = self._fonts(option, selected)
         title_height, small_height = self._line_heights(option)
 
-        # While a pinned row is shown every row keeps the grip's column, so icons and names
-        # line up across sections; without one the rows are as they were before pins
         grip = QRect()
         left = rect.left() + units.LARGE_SPACING
         if index.model().shows_pins():
