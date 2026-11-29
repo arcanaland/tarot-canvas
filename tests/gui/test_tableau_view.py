@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QScrollBar
 from pytestqt.qtbot import QtBot
 
 from tarot_canvas.settings import (
+    DECK_PANE_OPEN_KEY,
     DECK_VIEW_DENSITY_KEY,
     DECK_VIEW_MODE_KEY,
     DECK_VIEW_MODE_SECTIONS,
@@ -18,7 +19,8 @@ from tarot_canvas.ui.deck_view.card_model import CardRole, KindRole
 from tarot_canvas.ui.deck_view.tableau_model import KIND_GHOST, ROW_LABELS, DimmedRole
 from tarot_canvas.ui.strings import DECK_VIEW
 from tarot_canvas.ui.tabs.deck_view_tab import DeckViewTab
-from tests.conftest import MINIMAL_DECK_PATH
+from tarot_canvas.ui.widgets.side_pane import DEFAULT_WIDTH as PANE_WIDTH
+from tests.conftest import MINIMAL_DECK_PATH, write_full_deck
 from tests.gui.test_tableau_model import deck_without
 
 
@@ -273,8 +275,13 @@ def test_a_wide_tab_centres_the_tableau_with_no_horizontal_bar(qtbot, full_deck)
     assert horizontal_bar(tab).maximum() == 0
 
 
-def test_a_narrow_tab_scrolls_the_tableau_sideways_and_sections_do_not(qtbot, full_deck):
-    tab = shown(qtbot, full_deck.root_path, width=1000, density=units.DENSITY_LARGE)
+@pytest.mark.parametrize("pane_open", [False, True], ids=["pane closed", "pane open"])
+def test_a_narrow_tab_scrolls_the_tableau_sideways_and_sections_do_not(qtbot, full_deck, pane_open):
+    get_settings().setValue(DECK_PANE_OPEN_KEY, pane_open)
+    width = 1000 + (PANE_WIDTH if pane_open else 0)
+    tab = shown(qtbot, full_deck.root_path, width=width, density=units.DENSITY_LARGE)
+    get_settings().remove(DECK_PANE_OPEN_KEY)
+    assert tab.pane.is_open() == pane_open
     qtbot.waitUntil(lambda: horizontal_bar(tab).isVisible())
 
     tab.view_buttons[DECK_VIEW_MODE_SECTIONS].click()
@@ -298,3 +305,24 @@ def test_the_minimal_deck_shows_ghosts(qtbot):
     # Every minor is excluded, so there is no minor block
     assert len(ghosts) == 20
     tab.tableau.viewport().grab()
+
+
+def test_the_header_drops_its_description_while_the_pane_shows_it_whole(qtbot, tmp_path):
+    root = write_full_deck(tmp_path / "described")
+    manifest = root / "deck.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8") + 'description = "What this deck is."\n',
+        encoding="utf-8",
+    )
+    get_settings().setValue(DECK_PANE_OPEN_KEY, True)
+    tab = shown(qtbot, root)
+    get_settings().remove(DECK_PANE_OPEN_KEY)
+    box = tab.header.description_box
+    assert not box.isVisibleTo(tab)
+
+    tab.pane_action.trigger()
+    assert not tab.pane.is_open()
+    assert box.isVisibleTo(tab)
+
+    tab.pane_action.trigger()
+    assert not box.isVisibleTo(tab)

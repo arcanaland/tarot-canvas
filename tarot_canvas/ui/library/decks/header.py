@@ -1,10 +1,13 @@
-from PyQt6.QtCore import QPoint, QRect, Qt, QUrl
+import html
+
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QApplication,
     QFormLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QSizePolicy,
     QToolButton,
@@ -12,22 +15,32 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from tarot_canvas.models.deck_library import deck_library
+from tarot_canvas.models.identifiers import PATTERN, resolve
 from tarot_canvas.settings import (
-    DECK_HEADER_EXPANDED_DEFAULT,
-    DECK_HEADER_EXPANDED_KEY,
+    DECK_MAKERS_EXPANDED_DEFAULT,
+    DECK_MAKERS_EXPANDED_KEY,
     get_settings,
 )
 from tarot_canvas.ui import typography, units
+from tarot_canvas.ui.catalog.client import deck_catalog
 from tarot_canvas.ui.library.decks.deck_cover import DeckCover
 from tarot_canvas.ui.library.decks.deck_metadata import (
-    DETAIL_FIELDS,
+    MAKERS,
     buy_link,
-    detail_rows,
+    detail_sections,
     field_value,
     format_value,
+    is_web_address,
+    licence_link,
+    licence_tooltip,
     links_for,
+    pattern_label,
+    reseat_note,
+    row_identifier,
 )
-from tarot_canvas.ui.strings import DECK_VIEW
+from tarot_canvas.ui.strings import DECK_VIEW, license_name
+from tarot_canvas.ui.typography import wrapped_lines
 from tarot_canvas.ui.widgets.cover_banner import (
     BANNER_PADDING,
     BANNER_SUBTEXT,
@@ -35,14 +48,14 @@ from tarot_canvas.ui.widgets.cover_banner import (
     CoverBanner,
     set_banner_text,
 )
-from tarot_canvas.ui.widgets.pane_text import is_link, link_html
+from tarot_canvas.ui.widgets.pane_text import link_html
 from tarot_canvas.ui.widgets.tag_chips import TagChips, normalized_tags
 
 MEASURE_CHARACTERS = 85
+DESCRIPTION_LINES = 3
 
 BUY_ICON = "wallet-open"
 
-DETAILS_GAP = 2 * units.LARGE_SPACING
 EDGE_MARGIN = 2 * units.LARGE_SPACING
 
 
@@ -98,122 +111,381 @@ class HeaderFrame(QWidget):
 
 
 class DetailsForm(QWidget):
-    """An installed deck's metadata, a labelled row per field it has"""
+    """An installed deck's metadata, a labelled row per field it has, under group headings"""
 
-    def __init__(self, metadata, parent=None):
+    identifier_activated = pyqtSignal(str)
+
+    def __init__(self, deck, parent=None, decks=None, entries=None, settings=None):
         super().__init__(parent)
-        width = measure()
-        form = QFormLayout(self)
+        metadata = deck.metadata
+        self._settings = settings if settings is not None else get_settings()
+        self._decks = tuple(deck_library.decks()) if decks is None else tuple(decks)
+        self._entries = tuple(deck_catalog().entries()) if entries is None else tuple(entries)
+        self.form = form = QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(units.LARGE_SPACING)
         form.setVerticalSpacing(units.SMALL_SPACING)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
-        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
         self.labels = {}
-        for label, value, key in detail_rows(metadata):
-            name = QLabel(f"{label}:")
-            name.setForegroundRole(QPalette.ColorRole.PlaceholderText)
-            field = (
-                self._tag_chips(metadata.tags)
-                if key == "tags"
-                else self._field(metadata, key, value)
+        self.paths = {}
+        self.headings = {}
+        self.reseat_note = None
+        self.makers_button = None
+        self._makers_rows = []
+        for section in detail_sections(metadata, self._decks, self._entries):
+            if section.key == MAKERS:
+                self.makers_button = self._disclosure(section.label)
+                form.addRow(self.makers_button)
+                self.headings[section.key] = self.makers_button
+            elif section.label:
+                heading = self._heading(section.label)
+                form.addRow(heading)
+                self.headings[section.key] = heading
+            for row in section.rows:
+                name = QLabel(f"{row.label}:")
+                name.setTextFormat(Qt.TextFormat.PlainText)
+                name.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+                field = (
+                    self._tag_chips(metadata.tags)
+                    if row.key == "tags"
+                    else self._field(metadata, row.key, row.text)
+                )
+                # A long address is one word; the pane is narrower than some
+                field.setMinimumWidth(1)
+                form.addRow(name, field)
+                self.labels[row.key] = field
+                self.paths[row.key] = row.path
+                if section.key == MAKERS:
+                    self._makers_rows.append(form.rowCount() - 1)
+                note_text = reseat_note(metadata) if row.key == "pattern" else None
+                if note_text:
+                    note = self._plain(note_text)
+                    typography.apply(note, typography.Role.SMALL)
+                    note.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+                    # Under the pattern's value, not across both columns, so it reads as
+                    # that value's note
+                    form.setWidget(form.rowCount(), QFormLayout.ItemRole.FieldRole, note)
+                    self.reseat_note = note
+        if self.makers_button is not None:
+            self.makers_button.setChecked(
+                self._settings.value(
+                    DECK_MAKERS_EXPANDED_KEY, DECK_MAKERS_EXPANDED_DEFAULT, type=bool
+                )
             )
-            form.addRow(name, field)
-            self.labels[key] = field
-        self.setMaximumWidth(width + self.label_measure())
+            self._apply_makers(self.makers_button.isChecked())
+            self.makers_button.toggled.connect(self._on_makers_toggled)
 
     @staticmethod
-    def _field(metadata, key, value):
-        width = measure()
-        field = QLabel()
+    def _heading(text):
+        heading = QLabel(text)
+        heading.setTextFormat(Qt.TextFormat.PlainText)
+        typography.apply(heading, typography.Role.HEADING_4)
+        heading.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        heading.setContentsMargins(0, units.LARGE_SPACING, 0, 0)
+        return heading
+
+    @staticmethod
+    def _disclosure(text):
+        button = QToolButton()
+        button.setText(text)
+        button.setCheckable(True)
+        button.setAutoRaise(True)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        typography.apply(button, typography.Role.HEADING_4)
+        button.setContentsMargins(0, units.LARGE_SPACING, 0, 0)
+        return button
+
+    def makers_expanded(self):
+        return self.makers_button is not None and self.makers_button.isChecked()
+
+    def set_makers_expanded(self, expanded):
+        if self.makers_button is not None:
+            self.makers_button.setChecked(bool(expanded))
+
+    def _on_makers_toggled(self, expanded):
+        self._settings.setValue(DECK_MAKERS_EXPANDED_KEY, bool(expanded))
+        self._apply_makers(expanded)
+
+    def _apply_makers(self, expanded):
+        self.makers_button.setArrowType(
+            Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow
+        )
+        for row in self._makers_rows:
+            self.form.setRowVisible(row, expanded)
+
+    @staticmethod
+    def _plain(value):
+        field = QLabel(value)
+        field.setTextFormat(Qt.TextFormat.PlainText)
         field.setWordWrap(True)
-        field.setFixedWidth(width)
+        field.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        return field
+
+    def _field(self, metadata, key, value):
+        identifier = metadata.identifier if key == "identifier" else row_identifier(metadata, key)
+        if identifier is not None:
+            if key != "identifier" and self._is_linkable(identifier):
+                return self._identifier_link(identifier, value)
+            field = self._plain(value)
+            if value == identifier:
+                # Drawn as declared, so a near miss can be read character by character
+                typography.apply(field, typography.Role.BODY, fixed=True)
+            _copy_menu(field, identifier)
+            return field
+
         urls = links_for(key, metadata)
+        address = licence_link(metadata) if key == "license" else value
         if urls:
+            field = self._plain(value)
             field.setTextFormat(Qt.TextFormat.RichText)
             field.setText(link_html(format_value(field_value(metadata, key)), urls))
-            field.setOpenExternalLinks(True)
-            field.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        elif key == "website" and is_link(value):
-            field.setText(f'<a href="{value}">{value}</a>')
-            field.setOpenExternalLinks(True)
-            field.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        elif key in ("website", "rights_status", "license") and is_web_address(address):
+            field = self._plain(value)
+            field.setTextFormat(Qt.TextFormat.RichText)
+            field.setText(f'<a href="{html.escape(address)}">{html.escape(value)}</a>')
         else:
-            field.setText(value)
-            field.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        field.setMinimumHeight(wrapped_height(value, field.font(), width))
+            return self._plain(value)
+        field.setOpenExternalLinks(True)
+        field.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        return field
+
+    def _is_linkable(self, identifier):
+        return is_linkable(identifier, self._decks, self._entries)
+
+    def _identifier_link(self, identifier, value):
+        field = self._plain(value)
+        field.setTextFormat(Qt.TextFormat.RichText)
+        field.setText(f'<a href="{html.escape(identifier)}">{html.escape(value)}</a>')
+        field.setOpenExternalLinks(False)
+        field.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        field.linkActivated.connect(self.identifier_activated)
         return field
 
     @staticmethod
     def _tag_chips(raw):
-        width = measure()
-        chips = TagChips(normalized_tags(raw), width)
-        chips.setFixedWidth(width)
-        chips.setMinimumHeight(chips.heightForWidth(width))
+        chips = TagChips(normalized_tags(raw), measure())
+        policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        chips.setSizePolicy(policy)
         return chips
 
-    @staticmethod
-    def label_measure():
-        """Room for the label column, in pixels at the current font."""
-        metrics = QFontMetrics(QApplication.font())
-        widest = max(
-            (metrics.horizontalAdvance(f"{label}:") for _, label in DETAIL_FIELDS),
-            default=0,
-        )
-        return widest + 2 * units.LARGE_SPACING
+
+def is_linkable(identifier, decks, entries):
+    """Whether the app holds something an identifier link could open"""
+    found = resolve(identifier, decks, entries)
+    if found.kind == PATTERN:
+        return bool(pattern_label(identifier))
+    return found.deck is not None or found.entry is not None
+
+
+def _copy_menu(label, text):
+    """A context menu on `label` whose one item copies all of `text`"""
+    label.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+
+    def show(pos):
+        menu = QMenu(label)
+        menu.addAction(DECK_VIEW["copy_identifier"], lambda: QApplication.clipboard().setText(text))
+        menu.exec(label.mapToGlobal(pos))
+
+    label.customContextMenuRequested.connect(show)
+
+
+class ElidedLabel(QLabel):
+    """One line of plain text cut with ..."""
+
+    def __init__(self, text="", parent=None, policy=QSizePolicy.Policy.Ignored):
+        super().__init__(parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(policy, QSizePolicy.Policy.Preferred)
+        self.full_text = ""
+        self.set_full_text(text)
+
+    def set_full_text(self, text):
+        self.full_text = " ".join((text or "").split())
+        self._elide()
+
+    def sizeHint(self):
+        width = self.fontMetrics().horizontalAdvance(self.full_text) + 1
+        return QSize(width, super().sizeHint().height())
+
+    def minimumSizeHint(self):
+        return QSize(0, super().minimumSizeHint().height())
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self.updateGeometry()
+            self._elide()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self):
+        width = self.width() if self.width() > 0 else measure()
+        elided = self.fontMetrics().elidedText(self.full_text, Qt.TextElideMode.ElideRight, width)
+        if elided != self.text():
+            self.setText(elided)
+
+
+class ClampedLabel(QLabel):
+    """Plain text wrapped to at most `max_lines`, the last cut with … if it runs over"""
+
+    def __init__(self, text, max_lines, parent=None):
+        super().__init__(parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.max_lines = max_lines
+        self.full_text = (text or "").strip()
+        policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self._wrap(measure())
+
+    def lines(self, width):
+        if not self.full_text or width <= 0:
+            return []
+        return wrapped_lines(self.full_text, self.font(), width, self.max_lines)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return len(self.lines(width)) * self.fontMetrics().lineSpacing()
+
+    def sizeHint(self):
+        width = self.width() or measure()
+        return QSize(width, self.heightForWidth(width))
+
+    def minimumSizeHint(self):
+        return QSize(0, self.fontMetrics().lineSpacing() if self.full_text else 0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._wrap(self.width())
+
+    def _wrap(self, width):
+        text = "\n".join(self.lines(width))
+        if text != self.text():
+            self.setText(text)
+            self.updateGeometry()
 
 
 class DeckHeader(HeaderFrame):
-    """An installed deck's name and cover, and its metadata behind Details"""
+    """An installed deck's cover, name, credits, facts"""
 
-    def __init__(self, deck, parent=None, cover_cache=None, settings=None):
+    identifier_activated = pyqtSignal(str)
+
+    def __init__(self, deck, parent=None, cover_cache=None, decks=None, entries=None):
         super().__init__(deck, parent, cover_cache)
-        self._settings = settings if settings is not None else get_settings()
+        self._decks = tuple(deck_library.decks()) if decks is None else tuple(decks)
+        self._entries = tuple(deck_catalog().entries()) if entries is None else tuple(entries)
         self._banner = CoverBanner()
+        self.pane_button = None
         self.text_container.setLayout(self._build_text_column())
-        self._restore_expanded()
+        self.cover.set_expanded(True)
+        self.align_text(top=True)
+        banner = bool(self.cover.path())
+        self._apply_banner_text(banner)
+        self.set_padding(BANNER_PADDING if banner else units.LARGE_SPACING)
 
     # -- construction -----------------------------------------------------
 
     def _build_text_column(self):
+        metadata = self.deck.metadata
         column = QVBoxLayout()
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
 
-        title_row = QHBoxLayout()
+        self.title_row = title_row = QHBoxLayout()
         title_row.setSpacing(units.LARGE_SPACING)
 
-        self.title_label = QLabel(self.deck.metadata.name)
+        # Cut too, so a long name can't hold the window open
+        self.title_label = ElidedLabel(metadata.name, policy=QSizePolicy.Policy.Preferred)
         typography.apply(self.title_label, typography.Role.HEADING_1, primary=True)
+        self.title_label.setToolTip(self.title_label.full_text)
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         title_row.addWidget(self.title_label)
         title_row.addStretch()
 
         self.buy_button = self._build_buy_button()
         if self.buy_button is not None:
-            title_row.addWidget(self.buy_button, 0, Qt.AlignmentFlag.AlignTop)
-
-        self.details_button = QToolButton()
-        self.details_button.setText(DECK_VIEW["details"])
-        self.details_button.setCheckable(True)
-        self.details_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.details_button.setToolTip(DECK_VIEW["details_tooltip"])
-        self.details_button.toggled.connect(self._on_toggled)
-        title_row.addWidget(self.details_button, 0, Qt.AlignmentFlag.AlignTop)
+            title_row.addWidget(self.buy_button, 0, Qt.AlignmentFlag.AlignVCenter)
         column.addLayout(title_row)
 
-        self.subtitle_label = QLabel(self.subtitle_text())
-        typography.apply(self.subtitle_label, typography.Role.SMALL)
-        self.subtitle_label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
-        self.subtitle_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        column.addWidget(self.subtitle_label)
+        self.credits_label = self._line(metadata.artist or "")
+        column.addWidget(self.credits_label)
 
-        self.details_widget = DetailsForm(self.deck.metadata)
-        self.detail_labels = self.details_widget.labels
-        column.addSpacing(BANNER_PADDING + DETAILS_GAP)
-        column.addWidget(self.details_widget)
+        column.addLayout(self._build_facts())
+
+        # Off the banner, in the room the cover takes below it. Boxed with its gap above, so
+        # hiding it while the details pane shows the whole text takes the gap too
+        self.description_label = ClampedLabel(metadata.description or "", DESCRIPTION_LINES)
+        self.description_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.description_box = QWidget()
+        box = QVBoxLayout(self.description_box)
+        box.setContentsMargins(0, BANNER_PADDING + units.LARGE_SPACING, 0, 0)
+        box.addWidget(self.description_label)
+        self.description_box.setVisible(bool(self.description_label.full_text))
+        column.addWidget(self.description_box)
         return column
+
+    def set_description_shown(self, shown):
+        """Hidden while the details pane is open, which carries the description in full"""
+        self.description_box.setVisible(bool(shown) and bool(self.description_label.full_text))
+
+    def _line(self, text):
+        label = ElidedLabel(text)
+        label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        label.setVisible(bool(label.full_text))
+        return label
+
+    def _build_facts(self):
+        """Pattern · card count · licence; the pattern and licence only when the deck has them"""
+        metadata = self.deck.metadata
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+
+        self.facts = {}
+        self.count_label = QLabel(DECK_VIEW["card_count"].format(count=len(self.deck.cards)))
+
+        self.pattern_label = None
+        label = pattern_label(metadata.pattern)
+        if label and is_linkable(metadata.pattern, self._decks, self._entries):
+            self.pattern_label = QLabel(
+                f'<a href="{html.escape(metadata.pattern)}">{html.escape(label)}</a>'
+            )
+            self.pattern_label.setTextFormat(Qt.TextFormat.RichText)
+            self.pattern_label.setOpenExternalLinks(False)
+            self.pattern_label.linkActivated.connect(self.identifier_activated)
+            self.facts["pattern"] = self.pattern_label
+        self.facts["count"] = self.count_label
+
+        self.licence_label = None
+        if metadata.license:
+            # Last on the line, so the first to give way
+            self.licence_label = ElidedLabel(
+                license_name(metadata.license), policy=QSizePolicy.Policy.Preferred
+            )
+            self.licence_label.setToolTip(licence_tooltip(metadata))
+            self.facts["licence"] = self.licence_label
+
+        self._separators = []
+        for index, label in enumerate(self.facts.values()):
+            if index:
+                separator = QLabel(" · ")
+                self._separators.append(separator)
+                row.addWidget(separator)
+            row.addWidget(label)
+        row.addStretch()
+        return row
+
+    def _fact_labels(self):
+        return [*self.facts.values(), *self._separators]
 
     def _build_buy_button(self):
         """A button to the deck's first `buy` link, labelled with its title if it has one."""
@@ -226,41 +498,26 @@ class DeckHeader(HeaderFrame):
         button.clicked.connect(lambda _checked=False: QDesktopServices.openUrl(QUrl(url)))
         return button
 
-    # -- content ----------------------------------------------------------
-
-    def subtitle_text(self):
-        parts = []
-        author = self.deck.metadata.artist
-        if author:
-            parts.append(author)
-        parts.append(DECK_VIEW["card_count"].format(count=len(self.deck.cards)))
-        return " · ".join(parts)
-
-    def is_expanded(self):
-        return self.details_button.isChecked()
-
-    def set_expanded(self, expanded):
-        self.details_button.setChecked(bool(expanded))
-
-    def _restore_expanded(self):
-        stored = self._settings.value(
-            DECK_HEADER_EXPANDED_KEY, DECK_HEADER_EXPANDED_DEFAULT, type=bool
-        )
-        self.details_button.setChecked(bool(stored))
-        self._apply_expanded(self.details_button.isChecked())
-
-    def _on_toggled(self, expanded):
-        self._settings.setValue(DECK_HEADER_EXPANDED_KEY, bool(expanded))
-        self._apply_expanded(expanded)
+    def set_pane_action(self, action):
+        """The details pane's toggle, at the end of the title row"""
+        if self.pane_button is None:
+            self.pane_button = QToolButton()
+            self.pane_button.setAutoRaise(True)
+            # Level with Buy, whose button is the taller
+            self.title_row.addWidget(self.pane_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.pane_button.setDefaultAction(action)
 
     # -- banner -----------------------------------------------------------
 
+    def _last_line(self):
+        lines = [self.title_label, self.credits_label, self.count_label]
+        return [line for line in lines if not line.isHidden()][-1]
+
     def banner_rect(self):
-        if not self.is_expanded() or not self.cover.path():
+        if not self.cover.path():
             return QRect()
-
-        bottom = self.subtitle_label.mapTo(self, QPoint(0, self.subtitle_label.height())).y()
-
+        last = self._last_line()
+        bottom = last.mapTo(self, QPoint(0, last.height())).y()
         return QRect(0, 0, self.width(), bottom + BANNER_PADDING)
 
     def paintEvent(self, event):
@@ -272,24 +529,12 @@ class DeckHeader(HeaderFrame):
         super().paintEvent(event)
 
     def _apply_banner_text(self, on_banner):
-        """Light text while the two labels sit on the banner, palette colours otherwise."""
+        """Light text while the lines sit on the banner, palette colours otherwise."""
         set_banner_text(self.title_label, on_banner, BANNER_TEXT, QPalette.ColorRole.WindowText)
-        set_banner_text(
-            self.subtitle_label, on_banner, BANNER_SUBTEXT, QPalette.ColorRole.PlaceholderText
-        )
-
-    def _apply_expanded(self, expanded):
-        expanded = bool(expanded)
-        self.details_widget.setVisible(expanded and bool(self.detail_labels))
-        self.details_button.setArrowType(
-            Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow
-        )
-        self.details_button.setAccessibleDescription(
-            DECK_VIEW["hide_metadata"] if expanded else DECK_VIEW["show_metadata"]
-        )
-        self.cover.set_expanded(expanded)
-        self.align_text(top=expanded)
-        banner = expanded and bool(self.cover.path())
-        self._apply_banner_text(banner)
-        self.set_padding(BANNER_PADDING if banner else units.LARGE_SPACING)
-        self.update()
+        subtext = QPalette.ColorRole.PlaceholderText
+        for label in (self.credits_label, *self._fact_labels()):
+            set_banner_text(label, on_banner, BANNER_SUBTEXT, subtext)
+        if on_banner and self.pattern_label is not None:
+            palette = self.pattern_label.palette()
+            palette.setColor(QPalette.ColorRole.Link, BANNER_TEXT)
+            self.pattern_label.setPalette(palette)

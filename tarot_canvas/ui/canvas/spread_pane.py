@@ -30,7 +30,6 @@ from PyQt6.QtWidgets import (
 )
 
 from tarot_canvas.ui import typography, units
-from tarot_canvas.ui.canvas.side_pane import SidePane
 from tarot_canvas.ui.icons import SPREAD_ICON
 from tarot_canvas.ui.palette import subtle_fill
 from tarot_canvas.ui.strings import SPREADS
@@ -38,6 +37,7 @@ from tarot_canvas.ui.widgets.expand_button import ExpandButton
 from tarot_canvas.ui.widgets.heading_edit import heading_edit
 from tarot_canvas.ui.widgets.placeholder_message import PlaceholderMessage
 from tarot_canvas.ui.widgets.reorder_list import GRIP_WIDTH, ReorderListView, paint_grip
+from tarot_canvas.ui.widgets.side_pane import SidePane
 
 MEANING_LINES = 6
 DESCRIPTION_LINES = 4

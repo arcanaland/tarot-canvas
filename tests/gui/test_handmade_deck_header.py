@@ -295,7 +295,7 @@ def test_an_installed_decks_header_has_no_editor_and_keeps_its_toggle(qtbot, cur
     tab = shown(qtbot, MINIMAL_DECK_PATH)
 
     assert not isinstance(tab.header, HandmadeDeckHeader)
-    assert tab.header.details_button is not None
+    assert tab.header.pane_button.defaultAction() is tab.pane_action
     assert not tab.header.findChildren(InlineLineEdit)
     assert not tab.header.findChildren(InlineTextEdit)
     assert not tab.header.findChildren(QRadioButton)

@@ -174,6 +174,10 @@ class DecksPage(DeletableListPage):
     def select(self, path):
         return self.select_deck_path(path)
 
+    def select_entry(self, slug):
+        """The catalog ghost for `slug`, made current"""
+        return self._select_first(_is_ghost_with_slug(slug))
+
     def open_deck(self, deck):
         record_deck_opened(deck.root_path)
         self.list_model.refresh_recent()
@@ -435,12 +439,16 @@ def _is_deck_at(deck_path):
     return matches
 
 
-def _is_ghost_of(entry):
+def _is_ghost_with_slug(slug):
     def matches(index):
         ghost = index.data(EntryRole)
-        return ghost is not None and ghost.slug == entry.slug
+        return ghost is not None and ghost.slug == slug
 
     return matches
+
+
+def _is_ghost_of(entry):
+    return _is_ghost_with_slug(entry.slug)
 
 
 def _is_installed_copy_of(entry):

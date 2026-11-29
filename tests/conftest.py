@@ -34,6 +34,7 @@ DECK_LIBRARY_CONSUMERS = [
     "tarot_canvas.ui.tabs.deck_view_tab",
     "tarot_canvas.ui.library.tab",
     "tarot_canvas.ui.library.decks.page",
+    "tarot_canvas.ui.library.decks.header",
     "tarot_canvas.ui.tabs.reading_tab",
     "tarot_canvas.ui.card_explorer",
     "tarot_canvas.ui.catalog.downloads",

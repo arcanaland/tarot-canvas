@@ -238,8 +238,11 @@ LIBRARY_VIEW_DEFAULT = LIBRARY_VIEW_DECKS
 ESOTERICA_EXPANDED_KEY = "esoterica/expanded"
 ESOTERICA_HIDDEN_KEY = "esoterica/hidden"
 
-DECK_HEADER_EXPANDED_KEY = "deck_view/header_expanded"
-DECK_HEADER_EXPANDED_DEFAULT = True
+# The deck tab's details pane, and its deck makers' group inside it
+DECK_PANE_OPEN_KEY = "deck_view/pane_open"
+DECK_PANE_OPEN_DEFAULT = False
+DECK_MAKERS_EXPANDED_KEY = "deck_view/makers_expanded"
+DECK_MAKERS_EXPANDED_DEFAULT = False
 
 EXPLORER_VISIBLE_KEY = "main_window/explorer_visible"
 EXPLORER_VISIBLE_DEFAULT = True

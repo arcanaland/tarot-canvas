@@ -44,10 +44,12 @@ from PyQt6.QtWidgets import (
 
 from tarot_canvas.models import deck_writer, readings, spreads
 from tarot_canvas.models.deck_library import DeckLibrary, deck_library
+from tarot_canvas.models.identifiers import PATTERN, resolve
 from tarot_canvas.models.reading_events import reading_events
 from tarot_canvas.settings import (
     EXPLORER_VISIBLE_DEFAULT,
     EXPLORER_VISIBLE_KEY,
+    LIBRARY_VIEW_DECKS,
     LIBRARY_VIEW_SPREADS,
     MAIN_WINDOW_GEOMETRY_KEY,
     SHOW_AVAILABLE_DECKS_DEFAULT,
@@ -62,6 +64,7 @@ from tarot_canvas.ui.catalog.client import deck_catalog
 from tarot_canvas.ui.catalog.downloads import deck_downloads
 from tarot_canvas.ui.command_palette import CommandPalette
 from tarot_canvas.ui.commands import Scope, set_tooltip_with_keys
+from tarot_canvas.ui.library.decks.deck_metadata import pattern_label
 from tarot_canvas.ui.library.tab import LibraryTab
 from tarot_canvas.ui.metainfo import load_about_data
 from tarot_canvas.ui.spread_menu import spread_menu
@@ -939,6 +942,7 @@ class MainWindow(QMainWindow):
             deck_tab.open_deck_requested.connect(
                 lambda path: self.new_deck_view_tab(deck_path=path)
             )
+            deck_tab.identifier_activated.connect(self.open_identifier)
 
             # Close welcome tab if needed
             self.close_welcome_tab()
@@ -955,6 +959,20 @@ class MainWindow(QMainWindow):
                 MAIN_WINDOW["deck_load_failed"].format(error=e),
             )
             return None
+
+    def open_identifier(self, identifier):
+        """A deck's tab, its catalog row, or a pattern's decks, for a linked identifier"""
+        found = resolve(identifier, deck_library.decks(), deck_catalog().entries())
+        if found.kind == PATTERN:
+            label = pattern_label(identifier)
+            if label:
+                self.new_library_tab(LIBRARY_VIEW_DECKS).search_field.setText(label)
+        elif found.deck is not None:
+            self.new_deck_view_tab(deck_path=found.deck.root_path)
+        elif found.entry is not None:
+            library_tab = self.new_library_tab(LIBRARY_VIEW_DECKS)
+            library_tab.search_field.clear()
+            library_tab.decks_page.select_entry(found.entry.slug)
 
     def new_library_tab(self, view=None):
         """Create one only if there are none"""
