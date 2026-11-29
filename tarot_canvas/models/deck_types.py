@@ -52,6 +52,31 @@ class DeckLink:
 
 
 @dataclass(frozen=True, slots=True)
+class DeckRelation:
+    rel: str
+    target: str
+    title: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DeckOrigin:
+    system: str
+    term: str
+
+
+@dataclass(frozen=True, slots=True)
+class DeckProductId:
+    scheme: str
+    value: str
+
+
+@dataclass(frozen=True, slots=True)
+class DeckCardSize:
+    width: float
+    height: float
+
+
+@dataclass(frozen=True, slots=True)
 class DeckMetadata:
     name: str
     identifier: str | None = None
@@ -67,9 +92,28 @@ class DeckMetadata:
     created_date: str | None = None
     updated_date: str | None = None
     published_date: str | None = None
-    pattern: str | None = None
+    creator: str | None = None
+    packager: str | None = None
+    rights_status: str | None = None
+    default_language: str | None = None
+    metadata_language: str | None = None
+    license_files: tuple[str, ...] = ()
+    artwork_language: tuple[str, ...] = ()
+    redistribution: str = "unstated"  # an arcana_tarot.sharing_terms name
+    derivation: str = "unstated"  # an arcana_tarot.sharing_terms name
+    pips: str = "unstated"  # an arcana_tarot.pip_style name
+    origin: tuple[DeckOrigin, ...] = ()
+    product_ids: tuple[DeckProductId, ...] = ()
+    card_size_mm: DeckCardSize | None = None
+    related: tuple[DeckRelation, ...] = ()
     tags: tuple[str, ...] = ()
     links: tuple[DeckLink, ...] = ()
+
+    @property
+    def pattern(self):
+        """The one pattern relation's target; none, or more than one, is None."""
+        targets = [relation.target for relation in self.related if relation.rel == "pattern"]
+        return targets[0] if len(targets) == 1 else None
 
 
 @dataclass(frozen=True, slots=True)

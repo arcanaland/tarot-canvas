@@ -3,7 +3,16 @@ from pathlib import Path
 
 import pytest
 
-from tarot_canvas.models.deck_types import CardKind, DeckLink, DeckLoadError, DeckMetadata
+from tarot_canvas.models.deck_types import (
+    CardKind,
+    DeckCardSize,
+    DeckLink,
+    DeckLoadError,
+    DeckMetadata,
+    DeckOrigin,
+    DeckProductId,
+    DeckRelation,
+)
 
 
 def test_minimal_deck_loads_expected_cards(minimal_deck):
@@ -176,8 +185,97 @@ def test_two_patterns_are_read_as_none_and_warned_about_once(tmp_path, caplog):
         deck = _write_deck(tmp_path, toml)
 
     assert deck.metadata.pattern is None
+    assert deck.metadata.pattern is None
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert len([w for w in warnings if "more than one pattern" in w]) == 1
+
+
+def test_every_v2_field_libarcana_reads_reaches_the_metadata(tmp_path):
+    toml = (
+        PATTERN_DECK
+        + """
+creator = "A. E. Waite"
+packager = " Jane Doe "
+rights_status = "http://rightsstatements.org/vocab/NoC-US/1.0/"
+default_language = "fr"
+metadata_language = "en"
+license_files = ["LICENSE", " ", "NOTICE"]
+artwork_language = ["fr", "it"]
+redistribution = "full"
+derivation = "surrogate"
+pips = "emblematic"
+card_size_mm = [70.0, 120.5]
+
+[deck.origin]
+"iptc-dst" = "print"
+
+[deck.product_ids]
+publisher_sku = "EXT-078"
+isbn = "9789999999991"
+gtin = "00201234567899"
+"""
+    )
+    metadata = _write_deck(tmp_path, toml).metadata
+
+    assert metadata.creator == "A. E. Waite"
+    assert metadata.packager == "Jane Doe"
+    assert metadata.rights_status == "http://rightsstatements.org/vocab/NoC-US/1.0/"
+    assert metadata.default_language == "fr"
+    assert metadata.metadata_language == "en"
+    assert metadata.license_files == ("LICENSE", "NOTICE")
+    assert metadata.artwork_language == ("fr", "it")
+    assert (metadata.redistribution, metadata.derivation) == ("full", "surrogate")
+    assert metadata.pips == "emblematic"
+    assert metadata.origin == (DeckOrigin("iptc-dst", "print"),)
+    assert metadata.product_ids == (
+        DeckProductId("gtin", "00201234567899"),
+        DeckProductId("isbn", "9789999999991"),
+        DeckProductId("publisher_sku", "EXT-078"),
+    )
+    assert metadata.card_size_mm == DeckCardSize(70.0, 120.5)
+
+
+@pytest.mark.parametrize("field", ["redistribution", "derivation", "pips"])
+def test_an_undeclared_term_is_unstated_not_none(tmp_path, field):
+    assert getattr(_write_deck(tmp_path, PATTERN_DECK).metadata, field) == "unstated"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("redistribution", "full"),
+        ("redistribution", "surrogate"),
+        ("redistribution", "none"),
+        ("redistribution", "unstated"),
+        ("derivation", "full"),
+        ("derivation", "surrogate"),
+        ("derivation", "none"),
+        ("derivation", "unstated"),
+        ("pips", "scenic"),
+        ("pips", "emblematic"),
+        ("pips", "unstated"),
+    ],
+)
+def test_a_declared_term_is_read_as_its_name(tmp_path, field, value):
+    toml = PATTERN_DECK + f'{field} = "{value}"\n'
+    assert getattr(_write_deck(tmp_path, toml).metadata, field) == value
+
+
+def test_related_keeps_its_declared_order_and_titles_and_drops_a_blank_target(tmp_path):
+    toml = PATTERN_DECK + (
+        'related = [{ rel = "companion", target = "x/deck/b", title = " The B Deck " },'
+        ' { rel = "about", target = " " },'
+        ' { rel = "pattern", target = "x/pattern/a" },'
+        ' { rel = "expands", target = "x/deck/c" }]\n'
+    )
+    metadata = _write_deck(tmp_path, toml).metadata
+
+    assert metadata.related == (
+        DeckRelation("companion", "x/deck/b", "The B Deck"),
+        DeckRelation("pattern", "x/pattern/a"),
+        DeckRelation("expands", "x/deck/c"),
+    )
+    assert metadata.pattern == "x/pattern/a"
 
 
 def test_suits_come_in_canonical_order_not_alphabetical(full_deck):
