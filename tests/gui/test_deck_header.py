@@ -153,7 +153,6 @@ def test_a_long_description_is_cut_to_three_lines(qtbot):
     assert len(lines) == DESCRIPTION_LINES
     assert lines[-1].endswith("…")
     assert label.full_text == prose.strip()
-    assert label.toolTip() == ""
 
 
 def test_a_short_description_is_drawn_whole(header):

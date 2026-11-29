@@ -15,24 +15,31 @@ class Resolution:
 
 
 def type_segment(identifier):
-    """The path segment after the realm; None for a fragment or a bare realm."""
+    """The path segment after the realm"""
     if not identifier or "#" in identifier:
         return None
+
     _realm, _, path = identifier.partition("/")
     segment = path.split("/", 1)[0]
+
     return segment or None
 
 
 def resolve(identifier, decks, entries):
     kind = type_segment(identifier)
+
     if kind == PATTERN:
         return Resolution(PATTERN)
+
     if kind != DECK:
         return Resolution(OTHER)
+
     for deck in decks:
         if deck.metadata.identifier == identifier:
             return Resolution(DECK, deck=deck)
+
     for entry in entries:
         if entry.identifier == identifier:
             return Resolution(DECK, entry=entry)
+
     return Resolution(DECK)

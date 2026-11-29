@@ -111,11 +111,7 @@ class HeaderFrame(QWidget):
 
 
 class DetailsForm(QWidget):
-    """An installed deck's metadata, a labelled row per field it has, under group headings
-
-    One form, so the label column lines up across the groups; the deck makers' group is
-    a disclosure whose state is remembered.
-    """
+    """An installed deck's metadata, a labelled row per field it has, under group headings"""
 
     identifier_activated = pyqtSignal(str)
 
@@ -298,10 +294,7 @@ def _copy_menu(label, text):
 
 
 class ElidedLabel(QLabel):
-    """One line of plain text, cut with … at whatever width it is given
-
-    It asks for its whole text's width and needs none of it.
-    """
+    """One line of plain text cut with ..."""
 
     def __init__(self, text="", parent=None, policy=QSizePolicy.Policy.Ignored):
         super().__init__(parent)
@@ -381,11 +374,7 @@ class ClampedLabel(QLabel):
 
 
 class DeckHeader(HeaderFrame):
-    """An installed deck's cover, name, credits, facts and the start of its description
-
-    The rest of its metadata is in the deck tab's details pane, whose toggle sits on the
-    title row.
-    """
+    """An installed deck's cover, name, credits, facts"""
 
     identifier_activated = pyqtSignal(str)
 

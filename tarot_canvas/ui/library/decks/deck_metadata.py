@@ -8,7 +8,6 @@ from tarot_canvas.ui.dates import format_date
 from tarot_canvas.ui.strings import DECK_VIEW, label_for, license_name
 from tarot_canvas.ui.widgets.pane_text import display_address, is_link
 
-# a row per 2.0 link rel; `publisher` links join the Publisher row instead
 LINK_PREFIX = "links."
 RELATED_PREFIX = "related."
 
@@ -32,9 +31,11 @@ ABOUT_FIELDS = _fields(
     "links.buy",
     "links.source",
 )
+
 RIGHTS_FIELDS = _fields(
     "license", "rights_status", "redistribution", "derivation", "copyright", "attribution"
 )
+
 MAKERS_FIELDS = _fields(
     "identifier",
     "version",
@@ -50,6 +51,7 @@ MAKERS_FIELDS = _fields(
     "updated_date",
     "rights_status",
 )
+
 REGISTERED_RELS = ("companion", "surrogate_for", "expands")
 RELATED_LABELS = tuple((rel, DECK_VIEW[f"rel.{rel}"]) for rel in REGISTERED_RELS)
 

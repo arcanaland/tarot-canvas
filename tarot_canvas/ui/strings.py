@@ -411,7 +411,6 @@ DECK_VIEW = {
     "rel.surrogate_for": "Standin for",
     "rel.expands": "Expansion Pack",
     "card_size": "{width} x {height} mm",
-    # Under a Marseille deck's Pattern; its two cards sit the other way round in Rider-Waite-Smith
     "reseat_note": "Strength (VIII) and Justice (XI) are swapped.",
     "copy_identifier": "Copy",
     "extras_heading": "Extras",
