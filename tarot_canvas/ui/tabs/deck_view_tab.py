@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QScrollArea,
     QSizePolicy,
+    QSplitter,
     QStackedWidget,
     QToolButton,
     QVBoxLayout,
@@ -20,6 +21,8 @@ from PyQt6.QtWidgets import (
 from tarot_canvas.models import library_curation
 from tarot_canvas.models.deck_library import deck_library
 from tarot_canvas.settings import (
+    DECK_PANE_OPEN_DEFAULT,
+    DECK_PANE_OPEN_KEY,
     DECK_VIEW_DENSITY_DEFAULT,
     DECK_VIEW_DENSITY_KEY,
     DECK_VIEW_MODE_DEFAULT,
@@ -43,11 +46,13 @@ from tarot_canvas.ui.deck_view.tableau_view import TableauView
 from tarot_canvas.ui.icons import deck_icon
 from tarot_canvas.ui.library.decks import header as deck_header
 from tarot_canvas.ui.library.decks.handmade_header import HandmadeDeckHeader
-from tarot_canvas.ui.library.decks.header import DeckHeader
+from tarot_canvas.ui.library.decks.header import DeckHeader, DetailsForm
 from tarot_canvas.ui.strings import DECK_VIEW
 from tarot_canvas.ui.tabs.base_tab import BaseTab
 from tarot_canvas.ui.widgets.inline_message import InlineMessage
 from tarot_canvas.ui.widgets.search_field import search_field
+from tarot_canvas.ui.widgets.side_pane import DEFAULT_WIDTH as PANE_WIDTH
+from tarot_canvas.ui.widgets.side_pane import SidePane
 from tarot_canvas.ui.widgets.zoom_slider import ZoomSlider
 
 log = logging.getLogger(__name__)
@@ -67,6 +72,7 @@ class DeckViewTab(BaseTab):
     message = pyqtSignal(str)  # for a toast
     install_requested = pyqtSignal(str)  # the .tarotdeck a temporary deck came from
     open_deck_requested = pyqtSignal(str)  # a deck root
+    identifier_activated = pyqtSignal(str)  # a qualified identifier the header links
 
     def __init__(self, deck_path, parent=None, origin=None):
         super().__init__(parent)
@@ -75,6 +81,8 @@ class DeckViewTab(BaseTab):
         self.origin = origin
         self.banner = None
         self.mode = None
+        self.pane = None  # the details, for a deck not made here
+        self.details = None
         self.editor = None  # a DeckEditor, for a handmade deck
         self.exporter = None
         self._export_waiting = False  # asked for while the deck was being written
@@ -157,11 +165,58 @@ class DeckViewTab(BaseTab):
 
         # The frame would put a line between the banner and the tab bar.
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.layout.addWidget(scroll)
+        if self.editable:
+            self.layout.addWidget(scroll)
+        else:
+            # The page takes the height, as the scroll area did alone
+            self.layout.addWidget(self._build_pane(scroll, deck), 1)
+        self._connect_header()
 
         self.set_view_mode(
             self.settings.value(DECK_VIEW_MODE_KEY, DECK_VIEW_MODE_DEFAULT, type=str)
         )
+
+    def _build_pane(self, scroll, deck):
+        """The page and, docked on its right, the deck's details"""
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.addWidget(scroll)
+        self.pane = SidePane()
+        self.pane.body.setContentsMargins(
+            units.LARGE_SPACING, units.LARGE_SPACING, SECTION_MARGIN, units.LARGE_SPACING
+        )
+        self.pane.body.addStretch()
+        self.pane.dock(self.splitter)
+        self.pane_action = self.pane.toggle_action(self, DECK_VIEW["details_pane_tooltip"])
+        self._fill_pane(deck)
+
+        opened = self.settings.value(DECK_PANE_OPEN_KEY, DECK_PANE_OPEN_DEFAULT, type=bool)
+        self._pane_open = opened
+        self.splitter.setSizes([4 * PANE_WIDTH, PANE_WIDTH if opened else 0])
+        self.pane.open_changed.emit(opened)
+        self.pane.open_changed.connect(self._on_pane_open_changed)
+        return self.splitter
+
+    def _fill_pane(self, deck):
+        if self.details is not None:
+            self.pane.body.removeWidget(self.details)
+            self.details.deleteLater()
+        self.details = DetailsForm(deck, settings=self.settings)
+        self.pane.body.insertWidget(0, self.details)
+
+    def _on_pane_open_changed(self, opened):
+        self.settings.setValue(DECK_PANE_OPEN_KEY, bool(opened))
+        self._pane_open = bool(opened)
+        if isinstance(self.header, DeckHeader):
+            self.header.set_description_shown(not opened)
+
+    def _connect_header(self):
+        """The header's and the details pane's links, and the pane's toggle on the header"""
+        if isinstance(self.header, DeckHeader):
+            self.header.identifier_activated.connect(self.identifier_activated)
+            self.header.set_pane_action(self.pane_action)
+            # The pane has the description whole; the header's cut copy would repeat it
+            self.header.set_description_shown(not self._pane_open)
+            self.details.identifier_activated.connect(self.identifier_activated)
 
     def _build_banner(self, deck):
         """Warning that the deck is outside the Library"""
@@ -462,6 +517,8 @@ class DeckViewTab(BaseTab):
             page.layout().replaceWidget(self.header, header)
             self.header.deleteLater()
             self.header = header
+            self._fill_pane(deck)
+            self._connect_header()
 
         snapshot.restore(view)
         if self.editor is not None:

@@ -16,6 +16,7 @@ from tarot_canvas.models.deck_writer import BACK
 from tarot_canvas.settings import get_recent_decks
 from tarot_canvas.ui.catalog.client import deck_catalog
 from tarot_canvas.ui.catalog.downloads import DeckState, deck_downloads
+from tarot_canvas.ui.library.decks.deck_metadata import pattern_label
 from tarot_canvas.ui.library.roles import (
     SORT_COUNT,
     SORT_NAME,
@@ -194,7 +195,8 @@ class DeckListModel(QAbstractListModel):
         if role == DeckPathRole:
             return deck.root_path
         if role == SearchRole:
-            return f"{deck.metadata.name} {deck_author(deck)}"
+            label = pattern_label(deck.metadata.pattern)
+            return " ".join(filter(None, (deck.metadata.name, deck_author(deck), label)))
         if role == Qt.ItemDataRole.ToolTipRole:
             lines = [deck.metadata.name, deck_subtitle(deck, handmade=handmade)]
             if handmade:

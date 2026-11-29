@@ -638,8 +638,8 @@ def test_a_deck_not_handmade_has_no_editing(qtbot):
         assert not view.findChildren(deck_editor._SlotDrops)
     assert not tab.can_delete()
     assert tab.progress_bar.isHidden()
-    assert module.DECK_VIEW["card_count"].format(count=len(tab.deck.cards)) in (
-        tab.header.subtitle_text()
+    assert module.DECK_VIEW["card_count"].format(count=len(tab.deck.cards)) == (
+        tab.header.count_label.text()
     )
 
 
@@ -802,3 +802,9 @@ def test_a_held_return_places_only_the_first_image(qtbot, tab, tmp_path, handmad
     assert image_of(tab, FOOL)
     assert not image_of(tab, MAGICIAN)
     assert unsorted_files(handmade) == ["01.png"]
+
+
+def test_a_handmade_decks_tab_has_no_details_pane(tab):
+    assert tab.pane is None
+    assert tab.details is None
+    assert not hasattr(tab.header, "pane_button")
