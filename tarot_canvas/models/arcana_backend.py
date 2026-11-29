@@ -11,9 +11,13 @@ from tarot_canvas.models.deck_types import (
     Card,
     CardImage,
     CardKind,
+    DeckCardSize,
     DeckLink,
     DeckLoadError,
     DeckMetadata,
+    DeckOrigin,
+    DeckProductId,
+    DeckRelation,
     SuitInfo,
 )
 
@@ -37,7 +41,14 @@ METADATA_TEXT_FIELDS = (
     "created_date",
     "updated_date",
     "published_date",
+    "creator",
+    "packager",
+    "rights_status",
+    "default_language",
+    "metadata_language",
 )
+METADATA_LIST_FIELDS = ("tags", "license_files", "artwork_language")
+METADATA_ENUM_FIELDS = ("redistribution", "derivation", "pips")
 
 
 def _text(value):
@@ -60,24 +71,46 @@ def _links(metadata):
     return tuple(out)
 
 
-def _pattern(related, root_path):
-    targets = [relation.target for relation in related if relation.rel_name == "pattern"]
-    if len(targets) > 1:
+def _related(metadata, root_path):
+    related = tuple(
+        DeckRelation(rel, target, _text(relation.title))
+        for relation in metadata.related
+        if (rel := _text(relation.rel_name)) and (target := _text(relation.target))
+    )
+    if sum(relation.rel == "pattern" for relation in related) > 1:
         log.warning(
             "%s: [deck].related names more than one pattern, so the deck is read as having none",
             root_path,
         )
-        return None
-    return _text(targets[0]) if targets else None
+    return related
+
+
+def _card_size(size):
+    return None if size is None else DeckCardSize(size.width, size.height)
 
 
 def _metadata(metadata, root_path):
     return DeckMetadata(
         name=_text(metadata.name) or UNKNOWN_DECK,
-        pattern=_pattern(metadata.related, root_path),
-        tags=tuple(tag for tag in (_text(tag) for tag in metadata.tags) if tag),
+        related=_related(metadata, root_path),
         links=_links(metadata),
+        origin=tuple(
+            DeckOrigin(system, term)
+            for origin in metadata.origin
+            if (system := _text(origin.system)) and (term := _text(origin.term))
+        ),
+        product_ids=tuple(
+            DeckProductId(scheme, value)
+            for product in metadata.product_ids
+            if (scheme := _text(product.scheme_name)) and (value := _text(product.value))
+        ),
+        card_size_mm=_card_size(metadata.card_size_mm),
         **{field: _text(getattr(metadata, field)) for field in METADATA_TEXT_FIELDS},
+        **{
+            field: tuple(item for item in map(_text, getattr(metadata, field)) if item)
+            for field in METADATA_LIST_FIELDS
+        },
+        **{field: getattr(metadata, field).name for field in METADATA_ENUM_FIELDS},
     )
 
 

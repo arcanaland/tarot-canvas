@@ -7,7 +7,7 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import QFrame, QGridLayout, QLabel, QWidget
 
-from tarot_canvas.models.deck_types import Card, CardKind, DeckMetadata
+from tarot_canvas.models.deck_types import Card, CardKind, DeckMetadata, DeckRelation
 from tarot_canvas.models.esoterica import Entry, SourceReading
 from tarot_canvas.models.esoterica_events import esoterica_events
 from tarot_canvas.models.esoterica_registry import PASSAGES, Role
@@ -276,7 +276,10 @@ def test_the_description_is_set_apart_from_the_keywords(qtbot, readings):
 
 MARSEILLE = SimpleNamespace(
     root_path="/decks/marseille",
-    metadata=DeckMetadata(name="Marseille", pattern="land.arcana/pattern/tarot-de-marseille"),
+    metadata=DeckMetadata(
+        name="Marseille",
+        related=(DeckRelation("pattern", "land.arcana/pattern/tarot-de-marseille"),),
+    ),
     find_card=lambda card_id: {
         "major_arcana.11": Card(
             canonical_id="major_arcana.11", kind=CardKind.MAJOR, display_name="La Force"

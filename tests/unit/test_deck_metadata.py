@@ -1,4 +1,4 @@
-from tarot_canvas.models.deck_types import DeckLink, DeckMetadata
+from tarot_canvas.models.deck_types import DeckLink, DeckMetadata, DeckRelation
 from tarot_canvas.ui.dates import format_date
 from tarot_canvas.ui.library.decks.deck_metadata import (
     DETAIL_FIELDS,
@@ -88,7 +88,9 @@ def test_the_formatted_date_carries_no_weekday(qapp):
 
 
 def test_unlabelled_keys_are_not_rendered():
-    assert rows(license="CC0", identifier="me/x", pattern="me/p") == [("License", "CC0", "license")]
+    assert rows(license="CC0", identifier="me/x", related=(DeckRelation("pattern", "me/p"),)) == [
+        ("License", "CC0", "license")
+    ]
 
 
 def test_schema_2_0_deck_fields_are_shown_or_suppressed_deliberately():
