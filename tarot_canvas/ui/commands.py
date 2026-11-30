@@ -12,8 +12,15 @@ from PyQt6.QtGui import QAction, QIcon, QKeySequence
 from PyQt6.QtWidgets import QApplication
 
 from tarot_canvas.settings import LIBRARY_VIEWS, get_shortcut_keys, set_shortcut_keys
-from tarot_canvas.ui.icons import LIBRARY_ICON, SPREAD_ICON, deck_icon, library_view_icon
-from tarot_canvas.ui.strings import COMMANDS, NOTES, PREFERENCES, READINGS
+from tarot_canvas.ui.icons import (
+    LIBRARY_ICON,
+    SPREAD_ICON,
+    about_icon,
+    deck_icon,
+    library_view_icon,
+    welcome_icon,
+)
+from tarot_canvas.ui.strings import COMMANDS, MAIN_WINDOW, NOTES, PREFERENCES, READINGS, notes_text
 
 StandardKey = QKeySequence.StandardKey
 
@@ -139,7 +146,12 @@ COMMANDS = (
     ),
     _command("window.new_library", T["new_library"], LIBRARY_ICON, ["Ctrl+L"], W),
     _command("window.find_card", T["find_card"], "edit-find", ["Ctrl+P"], W),
+    # Tools
+    _command("window.log_viewer", MAIN_WINDOW["log_viewer"], "view-list-text", [], W),
     # Settings
+    _command("window.theme_system", MAIN_WINDOW["theme_system"], None, [], W),
+    _command("window.theme_light", MAIN_WINDOW["theme_light"], None, [], W),
+    _command("window.theme_dark", MAIN_WINDOW["theme_dark"], None, [], W),
     _command(
         "window.preferences",
         PREFERENCES["configure"],
@@ -147,6 +159,12 @@ COMMANDS = (
         [StandardKey.Preferences],
         W,
     ),
+    # Help
+    _command("window.welcome", MAIN_WINDOW["welcome_page"], welcome_icon, [], W),
+    _command("window.faq", MAIN_WINDOW["faq"], "help-contents", [], W),
+    _command("window.report_bug", MAIN_WINDOW["report_bug"], "tools-report-bug", [], W),
+    _command("window.community", MAIN_WINDOW["community"], "system-users", [], W),
+    _command("window.about", MAIN_WINDOW["about"], about_icon, [], W),
     # Alt+1 to Alt+9 pick a tab by position
     *(
         _command(f"window.tab_{n}", T["tab_n"].format(n=n), None, [f"Alt+{n}"], W)
@@ -198,6 +216,8 @@ COMMANDS = (
         context=Qt.ShortcutContext.WidgetWithChildrenShortcut,
     ),
     _command("canvas.cancel", T["cancel_selection"], None, ["Esc"], CV),
+    # The spread designer's
+    _command("canvas.start_reading", READINGS["open"], "media-playback-start", [], CV),
     # Card view
     _command(
         "card.toggle_details", T["card_toggle_details"], "sidebar-expand-right", ["Ctrl+I"], C
@@ -228,6 +248,7 @@ COMMANDS = (
     _command("card_image.previous_or_pan", T["go_previous"], None, ["Left"], CI, fixed=True),
     _command("card_image.next_or_pan", T["go_next"], None, ["Right"], CI, fixed=True),
     # Notes
+    _command("notes.new_note", notes_text("create_note"), "document-new", [], N),
     _command("notes.rename", NOTES["rename"], "edit-rename", ["F2"], N),
     _command("notes.delete", NOTES["delete"], "edit-delete", [], N, shows="window.delete"),
     # Library

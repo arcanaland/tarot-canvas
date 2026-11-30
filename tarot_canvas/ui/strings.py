@@ -315,6 +315,11 @@ _SPELLINGS = {
 }
 
 
+def without_mnemonic(text):
+    """A label as read: no mnemonic, && as &, and no key after a tab"""
+    return text.split("\t")[0].replace("&&", "\0").replace("&", "").replace("\0", "&")
+
+
 def label_for(key):
     """The label for an entry, family or group key; empty hides what it labels."""
     return ESOTERICA.get(key) or ESOTERICA.get(_SPELLINGS.get(key), "") or ""
