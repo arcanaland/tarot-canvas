@@ -105,6 +105,7 @@ from tarot_canvas.ui.card_transfer import (
     has_card,
 )
 from tarot_canvas.ui.commands import Scope, set_tooltip_with_keys
+from tarot_canvas.ui.icons import deck_icon
 from tarot_canvas.ui.library.decks.menu import add_deck_actions
 from tarot_canvas.ui.strings import CANVAS, MAIN_WINDOW, READINGS, SPREADS
 from tarot_canvas.ui.tabs.base_tab import BaseTab
@@ -994,7 +995,7 @@ class CanvasTab(BaseTab):
         return menu
 
     def _add_swap_menu(self, menu, item):
-        swap_menu = menu.addMenu(CANVAS["swap_deck"])
+        swap_menu = menu.addMenu(deck_icon(), CANVAS["swap_deck"])
         card_id = item.card_data.canonical_id if item.card_data else None
         pinned, rest = deck_choices(item.deck, card_id) if card_id else ([], [])
         current = add_deck_actions(
