@@ -510,3 +510,67 @@ def test_coverage_is_in_canonical_order(root):
     states = EsotericaManager([root]).sources["test/book.toml"]["coverage"]
 
     assert states.index(CellState.FILLED) == CANONICAL_CARD_IDS.index("minor_arcana.pentacles.king")
+
+
+def reversed_warnings(caplog):
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "reversed" in r.getMessage()
+    ]
+
+
+MALFORMED_REVERSED = """
+[card."major_arcana.00".passages]
+reversed = "Not a table."
+[card."major_arcana.01".passages.reversed.reversed]
+text = "Twice reversed."
+[card."major_arcana.02".passages]
+reversed = "Again."
+[group.ranks.ace.passages.reversed.reversed]
+light = "Twice reversed, on a group."
+"""
+
+
+def test_malformed_reversed_passages_warn_once_per_file(root, caplog):
+    path = write(root, "malformed.toml", MALFORMED_REVERSED)
+
+    with caplog.at_level(logging.WARNING):
+        manager = EsotericaManager([root])
+
+    (warning,) = reversed_warnings(caplog)
+    assert str(path) in warning
+    assert "test/malformed.toml" in manager.sources
+
+
+def test_a_malformed_reversed_passage_on_a_group_alone_warns(root, caplog):
+    write(
+        root,
+        "group.toml",
+        '[card."major_arcana.00".passages]\ntext = "Fine."\n'
+        '[group.all.passages]\nreversed = "Not a table."\n',
+    )
+
+    with caplog.at_level(logging.WARNING):
+        EsotericaManager([root])
+
+    assert len(reversed_warnings(caplog)) == 1
+
+
+def test_a_reversed_table_is_not_a_warning(root, caplog):
+    write(
+        root,
+        "fine.toml",
+        """
+[card."major_arcana.00".passages]
+text = "Upright."
+[card."major_arcana.00".passages.reversed]
+text = "Reversed."
+"advice.fortune_telling" = "Reversed future."
+""",
+    )
+
+    with caplog.at_level(logging.WARNING):
+        EsotericaManager([root])
+
+    assert reversed_warnings(caplog) == []

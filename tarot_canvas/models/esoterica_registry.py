@@ -90,9 +90,35 @@ _UNKNOWN_CORRESPONDENCE = _LAST_CORRESPONDENCE + 0.5
 _UNKNOWN_PASSAGE = len(_ORDER)
 
 
+# A passage's reversed form is this prefix on its upright key, and takes the upright's role
+_REVERSED = "reversed"
+_REVERSED_PREFIX = f"{_REVERSED}."
+
+
+def is_reversed(slot, key):
+    """Whether a key is a passage's reversed form."""
+    return slot == PASSAGES and key.startswith(_REVERSED_PREFIX) and key != _REVERSED_PREFIX
+
+
+def upright_of(key):
+    """The key a passage's reversed form reverses, or the key itself when it isn't one."""
+    return key.removeprefix(_REVERSED_PREFIX) if is_reversed(PASSAGES, key) else key
+
+
+def is_malformed_reversed(key):
+    """A passage key the spec leaves undefined: a bare `reversed`, or the prefix twice."""
+    return key == _REVERSED or (
+        is_reversed(PASSAGES, key) and is_reversed(PASSAGES, upright_of(key))
+    )
+
+
 def _lookup(slot, key):
     if slot == SYMBOLS:
         key = _ANY_SYMBOL
+    elif is_reversed(slot, key):
+        if is_malformed_reversed(key):
+            return None
+        key = upright_of(key)
     return _POSITIONS.get((slot, key))
 
 
@@ -115,4 +141,4 @@ def sort_key(slot, key, file_index):
         position = _UNKNOWN_CORRESPONDENCE
     else:
         position = _UNKNOWN_PASSAGE
-    return (position, file_index)
+    return (position, is_reversed(slot, key), file_index)

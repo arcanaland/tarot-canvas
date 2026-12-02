@@ -1,5 +1,7 @@
 """Every string the app shows"""
 
+from tarot_canvas.models.esoterica_registry import PASSAGES, is_reversed, upright_of
+
 # Menus, the command palette and shortcuts
 COMMANDS = {
     # File
@@ -198,6 +200,8 @@ ESOTERICA = {
     # Between the values of an array, such as keywords
     "joiner": " · ",
     # Passages
+    "text": "Commentary",
+    "reversed.text": "Reversed",
     "theme": "Theme",
     "light": "Light",
     "shadow": "Shadow",
@@ -216,6 +220,8 @@ ESOTERICA = {
     "advice.fortune_telling": "A Potential Future",
     "advice.timing": "A Potential Time",
     "x_suit_cards": "The suit's cards",
+    # A reversed passage's label; {label} is its upright's
+    "reversed_label": "{label} (Reversed)",
     # Correspondences
     "number": "Number",
     "numerology": "Numerology",
@@ -273,6 +279,7 @@ ESOTERICA = {
     "library.details_toggle_hide": "Hide details",
     "library.checkbox_tooltip": "",
     # The list's sections
+    "library.section.yours": "Your Commentaries",
     "library.section.installed": "Installed",
     "library.section.not_read": "Unreadable",
     # Why a file is under not read
@@ -322,6 +329,9 @@ def without_mnemonic(text):
 
 def label_for(key):
     """The label for an entry, family or group key; empty hides what it labels."""
+    if is_reversed(PASSAGES, key) and key not in ESOTERICA:
+        upright = label_for(upright_of(key))
+        return ESOTERICA["reversed_label"].format(label=upright) if upright else ""
     return ESOTERICA.get(key) or ESOTERICA.get(_SPELLINGS.get(key), "") or ""
 
 

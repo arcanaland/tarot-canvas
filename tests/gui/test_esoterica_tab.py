@@ -48,7 +48,7 @@ CARD = Card(
 
 
 # Formats rather than labels; they keep their shipped values
-FORMATS = ("joiner", "count")
+FORMATS = ("joiner", "count", "reversed_label")
 
 
 @pytest.fixture(autouse=True)
@@ -1293,3 +1293,87 @@ def test_the_tab_reads_for_the_deck_it_was_given_and_keeps_it(qtbot, monkeypatch
 
     assert asked[0] is MARSEILLE
     assert asked[-3:] == [MARSEILLE, other, other]
+
+
+def fortune_both_ways(name="Both Ways"):
+    return SourceReading(
+        name,
+        None,
+        (
+            entry("advice.fortune_telling", "Upright future."),
+            entry("reversed.advice.fortune_telling", "Reversed future."),
+            entry("advice.timing", "Timing prose."),
+        ),
+        (),
+    )
+
+
+def test_a_reversed_passage_follows_its_upright_under_its_own_label_in_the_same_fold(
+    qtbot, every_label
+):
+    widget = make_widget(qtbot, fortune_both_ways())
+
+    (fold,) = widget.folds["divinatory"]
+    assert labels(fold.content) == [
+        "[advice.fortune_telling]",
+        body_html("Upright future."),
+        "[advice.fortune_telling] (Reversed)",
+        body_html("Reversed future."),
+        "[advice.timing]",
+        body_html("Timing prose."),
+    ]
+    assert widget.body is None
+
+
+def test_hiding_divination_hides_a_reversed_passage_with_its_upright(
+    qtbot, stub_manager, every_label, menu_icon
+):
+    stub_manager([fortune_both_ways()], families={"divinatory"})
+    tab = make_tab(qtbot)
+
+    def text():
+        return "\n".join(label.text() for label in frame_labels(tab))
+
+    assert "Upright future." in text() and "Reversed future." in text()
+
+    tab.show_actions["divinatory"].setChecked(False)
+
+    assert "Upright future." not in text()
+    assert "Reversed future." not in text()
+
+
+def test_reversed_keywords_never_lead(qtbot):
+    reading = SourceReading(
+        "Upside Down",
+        None,
+        (
+            Entry(PASSAGES, "reversed.keywords", Role.KEYWORDS, ("c", "d")),
+            entry("text", "Body."),
+        ),
+        (),
+    )
+
+    widget = make_widget(qtbot, reading)
+
+    assert widget.lead is None
+    assert widget.body.text() == body_html("Body.")
+
+
+def test_a_reversed_text_is_never_the_body_and_the_body_has_no_label(qtbot, label):
+    label("text", "Text")
+    label("reversed.text", "Text (Reversed)")
+    reading = SourceReading(
+        "Upside Down",
+        None,
+        (entry("text", "Upright."), entry("reversed.text", "Reversed.")),
+        (),
+    )
+
+    widget = make_widget(qtbot, reading)
+
+    assert widget.body.text() == body_html("Upright.")
+    assert labels(widget)[1:] == [
+        body_html("Upright."),
+        "Text (Reversed)",
+        body_html("Reversed."),
+    ]

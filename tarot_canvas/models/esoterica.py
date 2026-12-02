@@ -19,11 +19,12 @@ from tarot_canvas.models.esoterica_registry import (
     PASSAGES,
     SYMBOLS,
     Role,
+    is_malformed_reversed,
     role_of,
     sort_key,
 )
 from tarot_canvas.models.library_curation import esoterica_disabled, esoterica_pins
-from tarot_canvas.utils.path_helper import get_esoterica_directories
+from tarot_canvas.utils.path_helper import BUNDLED_ESOTERICA_PATH, get_esoterica_directories
 
 log = logging.getLogger(__name__)
 
@@ -155,6 +156,13 @@ def _has_legacy_symbols(target):
     if not isinstance(passages, dict):
         return False
     return any(_is_legacy_symbols(key, value) and value for key, value in passages.items())
+
+
+def _has_malformed_reversed(target):
+    passages = target.get(PASSAGES)
+    if not isinstance(passages, dict):
+        return False
+    return any(is_malformed_reversed(key) for key, _ in _walk(passages))
 
 
 def _items(slot, table):
@@ -397,6 +405,13 @@ def _read_source(path):
             'Symbols now live under [card."<canonical id>".symbols.<name>], with text = "…".',
             path,
         )
+    if any(_has_malformed_reversed(target) for target in targets if isinstance(target, dict)):
+        log.warning(
+            "%s: a passage named reversed, or reversed twice, names nothing, so it is not read. "
+            'A reversed meaning is [card."<canonical id>".passages.reversed] with the upright '
+            'key inside, such as advice.fortune_telling = "…".',
+            path,
+        )
 
     pattern, about = _read_related(path, meta)
 
@@ -433,6 +448,14 @@ def _identifier(meta):
     return None
 
 
+def _is_bundled(root):
+    """Whether a root is the esoterica that ships with the app"""
+    try:
+        return Path(root).resolve().is_relative_to(BUNDLED_ESOTERICA_PATH.resolve())
+    except OSError:
+        return False
+
+
 class EsotericaManager:
     def __init__(self, roots=None):
         # None means the path helper's roots, looked up again at each load
@@ -461,6 +484,7 @@ class EsotericaManager:
             if not root.is_dir():
                 continue
 
+            included = _is_bundled(root)
             # Identifier -> the path that claimed it in this root
             claimed = {}
             for path in sorted(root.glob("**/*.toml")):
@@ -493,6 +517,8 @@ class EsotericaManager:
                     continue
                 claimed[identifier] = path
                 source["root"] = root
+                # Shipped with the app, rather than put there by the user
+                source["included"] = included
                 source["families"] = frozenset(_families_in(source))
                 source["coverage"] = coverage(source)
                 self.sources[identifier] = source

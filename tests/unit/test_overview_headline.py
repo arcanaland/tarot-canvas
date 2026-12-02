@@ -98,3 +98,17 @@ def test_a_pinned_source_with_no_lead_falls_through_to_the_other_passes():
 
     assert headline_of(readings) == (readings[2], (EPITHET,))
     assert headline_of(readings[:2] + readings[3:]) == (readings[3], (KEYWORDS,))
+
+
+def test_a_source_with_only_reversed_keywords_gives_way_to_the_next_with_upright_ones():
+    reversed_keywords = Entry(PASSAGES, "reversed.keywords", Role.KEYWORDS, ("c", "d"))
+    readings = [reading("reversed", reversed_keywords), reading("upright", KEYWORDS)]
+
+    assert headline_of(readings) == (readings[1], (KEYWORDS,))
+
+
+def test_a_pinned_source_with_only_a_reversed_epithet_has_no_headline_of_its_own():
+    reversed_epithet = Entry(PASSAGES, "reversed.x_subtitle", Role.EPITHET, "The Unturning")
+    readings = [reading("pinned", reversed_epithet, pinned=True), reading("upright", KEYWORDS)]
+
+    assert headline_of(readings) == (readings[1], (KEYWORDS,))

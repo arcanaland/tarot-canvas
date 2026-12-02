@@ -88,6 +88,20 @@ def test_a_user_copy_with_the_same_identifier_wins(scratch):
     assert list(manager.sources) == [IDENTIFIER]
     (reading,) = manager.read_card("major_arcana.00")
     assert reading.name == "My Edited Copy"
+    assert manager.sources[IDENTIFIER]["included"] is False
+
+
+def test_the_bundled_source_is_included_and_a_users_is_not(scratch):
+    scratch.mkdir(parents=True)
+    (scratch / "mine.toml").write_text(
+        '[meta]\nidentifier = "me/mine"\n[card."major_arcana.00".passages]\ntext = "Mine."\n',
+        encoding="utf-8",
+    )
+
+    manager = EsotericaManager([scratch, BUNDLED_ESOTERICA_PATH])
+
+    assert manager.sources[IDENTIFIER]["included"] is True
+    assert manager.sources["me/mine"]["included"] is False
 
 
 def test_loading_the_default_roots_writes_nothing_into_the_bundle():

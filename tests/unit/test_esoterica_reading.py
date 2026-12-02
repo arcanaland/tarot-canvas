@@ -857,3 +857,55 @@ def test_groups_are_read_for_the_card_and_never_moved(root):
     assert text(moved) == "Written at 11."
     assert moved.groups == plain.groups
     assert [g.group for g in moved.groups] == ["custom.eights", "arcana.major"]
+
+
+# Reversed forms
+
+REVERSED = """
+[card."minor_arcana.cups.ace".passages]
+advice.timing = "Soon."
+advice.fortune_telling = "Upright future."
+
+[card."minor_arcana.cups.ace".passages.reversed]
+advice.fortune_telling = "Reversed future."
+reversed.text = "Twice reversed names nothing."
+
+[group.ranks.ace.passages]
+"reversed.light" = "Reversed light."
+light = "Light."
+
+[group.all.passages]
+reversed = "A bare reversed names nothing."
+"""
+
+
+def test_reversed_forms_are_read_after_their_uprights_on_cards_and_groups(root):
+    write(root, "reversed.toml", REVERSED)
+
+    (reading,) = EsotericaManager([root]).read_card("minor_arcana.cups.ace")
+
+    rendered = [(e.key, e.role) for e in reading.entries if e.role is not None]
+    assert rendered == [
+        ("advice.fortune_telling", Role.DIVINATORY),
+        ("reversed.advice.fortune_telling", Role.DIVINATORY),
+        ("advice.timing", Role.DIVINATORY),
+    ]
+    (group,) = reading.groups
+    assert group.group == "ranks.ace"
+    assert [(e.key, e.role) for e in group.entries] == [
+        ("light", Role.RANGE),
+        ("reversed.light", Role.RANGE),
+    ]
+
+
+def test_malformed_reversed_forms_are_carried_with_no_role(root):
+    write(root, "reversed.toml", REVERSED)
+
+    (reading,) = EsotericaManager([root]).read_card("minor_arcana.cups.ace")
+
+    twice = next(e for e in reading.entries if e.key == "reversed.reversed.text")
+    assert twice.role is None
+    # group.all holds only the bare reversed, so it isn't read as a group
+    assert [g.group for g in reading.groups] == ["ranks.ace"]
+    (bare,) = _flatten({"passages": {"reversed": "A bare reversed names nothing."}})
+    assert bare.role is None

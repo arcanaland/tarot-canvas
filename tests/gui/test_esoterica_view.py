@@ -27,6 +27,7 @@ from tarot_canvas.ui.library.esoterica.page import EsotericaPage
 from tarot_canvas.ui.library.esoterica.row_delegate import GENERIC_ICON, type_icon
 from tarot_canvas.ui.library.roles import PinnedRole, SubtitleRole
 from tarot_canvas.ui.strings import label_for
+from tarot_canvas.utils.path_helper import BUNDLED_ESOTERICA_PATH
 from tests.unit.test_esoterica import every_card, write
 
 FOOL = '[card."major_arcana.00".passages]\ntext = "The Fool."\n'
@@ -111,12 +112,12 @@ def click_checkbox(qtbot, page, name):
 # -- rows and sections ----------------------------------------------------
 
 
-def test_installed_sources_sort_by_name_and_skipped_files_follow_by_path(page):
-    installed = label_for("library.section.installed")
+def test_your_sources_sort_by_name_and_skipped_files_follow_by_path(page):
+    yours = label_for("library.section.yours")
     not_read = label_for("library.section.not_read")
 
     assert rows(page) == [
-        (RowKind.SECTION, installed),
+        (RowKind.SECTION, yours),
         (RowKind.SOURCE, "Alpha Book"),
         (RowKind.SOURCE, "zeta notes"),
         (RowKind.SECTION, not_read),
@@ -739,6 +740,7 @@ def sources_shown(page):
 
 
 PINNED = strings.SPREADS["section_pinned"]
+YOURS = label_for("library.section.yours")
 INSTALLED = label_for("library.section.installed")
 
 
@@ -746,7 +748,7 @@ def test_with_no_pins_sources_are_in_name_order_and_there_is_no_pinned_heading(q
     page = make_page(qtbot, four)
 
     assert rows(page)[:5] == [
-        (RowKind.SECTION, INSTALLED),
+        (RowKind.SECTION, YOURS),
         (RowKind.SOURCE, "Alpha"),
         (RowKind.SOURCE, "Bravo"),
         (RowKind.SOURCE, "Charlie"),
@@ -755,7 +757,7 @@ def test_with_no_pins_sources_are_in_name_order_and_there_is_no_pinned_heading(q
     assert not any(row_of(page, name).data(PinnedRole) for name in sources_shown(page))
 
 
-def test_a_pinned_source_sits_under_pinned_above_installed_in_pin_order(qtbot, four):
+def test_a_pinned_source_sits_under_pinned_above_yours_in_pin_order(qtbot, four):
     pin("me/delta", "me/bravo")
     page = make_page(qtbot, four)
 
@@ -763,7 +765,7 @@ def test_a_pinned_source_sits_under_pinned_above_installed_in_pin_order(qtbot, f
         (RowKind.SECTION, PINNED),
         (RowKind.SOURCE, "Delta"),
         (RowKind.SOURCE, "Bravo"),
-        (RowKind.SECTION, INSTALLED),
+        (RowKind.SECTION, YOURS),
         (RowKind.SOURCE, "Alpha"),
         (RowKind.SOURCE, "Charlie"),
         (RowKind.SECTION, label_for("library.section.not_read")),
@@ -797,9 +799,74 @@ def test_search_keeps_the_sections_and_their_order(qtbot, four):
         (RowKind.SECTION, PINNED),
         (RowKind.SOURCE, "Delta"),
         (RowKind.SOURCE, "Charlie"),
-        (RowKind.SECTION, INSTALLED),
+        (RowKind.SECTION, YOURS),
         (RowKind.SOURCE, "Alpha"),
     ]
+
+
+# -- yours and installed -----------------------------------------------------------------------
+
+
+MCELROY = "A Guide to Tarot Card Meanings"
+
+
+@pytest.fixture
+def with_bundle(tmp_path):
+    """A user root with one source of the user's own, before the real bundle"""
+    user = tmp_path / "user"
+    write(user, "mine.toml", source("My Notes"), identifier="me/mine")
+    return EsotericaManager([user, BUNDLED_ESOTERICA_PATH])
+
+
+def headings(page):
+    return [name for kind, name in rows(page) if kind == RowKind.SECTION]
+
+
+def test_your_sources_lead_what_came_with_the_app(qtbot, with_bundle):
+    page = make_page(qtbot, with_bundle)
+
+    assert rows(page) == [
+        (RowKind.SECTION, YOURS),
+        (RowKind.SOURCE, "My Notes"),
+        (RowKind.SECTION, INSTALLED),
+        (RowKind.SOURCE, MCELROY),
+    ]
+
+
+def test_pinning_your_only_source_drops_its_heading_and_leaves_installed_alone(qtbot, with_bundle):
+    pin("me/mine")
+    page = make_page(qtbot, with_bundle)
+
+    assert rows(page) == [
+        (RowKind.SECTION, PINNED),
+        (RowKind.SOURCE, "My Notes"),
+        (RowKind.SECTION, INSTALLED),
+        (RowKind.SOURCE, MCELROY),
+    ]
+
+
+def test_with_nothing_of_your_own_there_is_no_yours_heading(qtbot, tmp_path):
+    page = make_page(qtbot, EsotericaManager([tmp_path / "user", BUNDLED_ESOTERICA_PATH]))
+
+    assert headings(page) == [INSTALLED]
+
+
+def test_a_search_that_hides_all_of_yours_hides_its_heading(qtbot, with_bundle):
+    page = make_page(qtbot, with_bundle)
+
+    page.list_model.set_search("guide")
+
+    assert headings(page) == [INSTALLED]
+
+
+def test_your_copy_of_a_bundled_source_is_yours(qtbot, tmp_path):
+    user = tmp_path / "user"
+    user.mkdir()
+    bundled = next(BUNDLED_ESOTERICA_PATH.glob("mcelroy-*.toml"))
+    (user / "copy.toml").write_text(bundled.read_text(encoding="utf-8"), encoding="utf-8")
+    page = make_page(qtbot, EsotericaManager([user, BUNDLED_ESOTERICA_PATH]))
+
+    assert rows(page) == [(RowKind.SECTION, YOURS), (RowKind.SOURCE, MCELROY)]
 
 
 # -- the row menu ---------------------------------------------------------------------------

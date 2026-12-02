@@ -6,6 +6,8 @@ from tarot_canvas.models.esoterica_registry import (
     SYMBOLS,
     Role,
     is_divinatory,
+    is_malformed_reversed,
+    is_reversed,
     role_of,
     sort_key,
 )
@@ -133,3 +135,54 @@ def test_only_fortune_telling_and_timing_are_divinatory():
     divinatory = {key for key, _ in PASSAGE_ROLES if is_divinatory(key)}
 
     assert divinatory == {"advice.fortune_telling", "advice.timing"}
+
+
+def test_a_reversed_passage_takes_its_uprights_role():
+    assert role_of(PASSAGES, "reversed.advice.fortune_telling") is Role.DIVINATORY
+    assert is_divinatory("reversed.advice.fortune_telling")
+    assert role_of(PASSAGES, "reversed.light") is Role.RANGE
+
+
+@pytest.mark.parametrize(
+    "key", ["reversed", "reversed.", "reversed.reversed.text", "reversed.x_unknown"]
+)
+def test_a_reversed_passage_with_nothing_registered_under_it_has_no_role(key):
+    assert role_of(PASSAGES, key) is None
+
+
+def test_the_reversed_prefix_is_read_only_on_passages():
+    assert role_of(CORRESPONDENCES, "reversed.element") is None
+    assert not is_reversed(CORRESPONDENCES, "reversed.element")
+    assert not is_reversed(SYMBOLS, "reversed.the_dog")
+
+
+@pytest.mark.parametrize(
+    ("key", "malformed"),
+    [
+        ("reversed", True),
+        ("reversed.reversed.text", True),
+        ("reversed.text", False),
+        ("text", False),
+        ("reversedness", False),
+    ],
+)
+def test_malformed_reversed_forms(key, malformed):
+    assert is_malformed_reversed(key) is malformed
+
+
+def test_a_reversed_passage_follows_its_upright_whatever_the_file_order():
+    shuffled = [
+        "advice.timing",
+        "reversed.advice.fortune_telling",
+        "reversed.advice.timing",
+        "advice.fortune_telling",
+    ]
+
+    ordered = sorted(shuffled, key=lambda k: sort_key(PASSAGES, k, shuffled.index(k)))
+
+    assert ordered == [
+        "advice.fortune_telling",
+        "reversed.advice.fortune_telling",
+        "advice.timing",
+        "reversed.advice.timing",
+    ]
