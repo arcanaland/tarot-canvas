@@ -928,6 +928,7 @@ LICENSES = {
     "LicenseRef-McElroy-Uncopyright": "Uncopyright",
     "LicenseRef-AllRightsReserved": "All Rights Reserved",
     "CC0-1.0": "CC0 1.0 Universal",
+    "CC0-1.0 AND CC-PDM-1.0": "Public Domain",
     "CC-BY-4.0": "CC BY 4.0",
     "CC-BY-SA-4.0": "CC BY-SA 4.0",
     "CC-BY-NC-SA-3.0": "CC BY-NC-SA 3.0",

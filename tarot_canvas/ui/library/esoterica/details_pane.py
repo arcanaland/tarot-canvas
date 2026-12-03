@@ -430,7 +430,10 @@ class SourceDetailsPane(QWidget):
         joiner = label_for("joiner")
         self._set_row(self.form, self.pattern_label, details.pattern)
         self._set_row(self.form, self.about_label, joiner.join(details.about) or None)
-        self._set_row(self.form, self.license_label, license_name(details.license))
+        shown = license_name(details.license)
+        # The licence as written, when it is shown by another name
+        written = details.license if shown != details.license else ""
+        self._set_row(self.form, self.license_label, shown, tooltip=written)
         self._set_row(self.form, self.copyright_label, details.copyright)
         self._set_row(self.form, self.file_label, str(details.path) if skipped else None)
 
@@ -495,8 +498,11 @@ class SourceDetailsPane(QWidget):
         cls._set_row(form, label, link_html(None, [url]) if linked else url)
 
     @staticmethod
-    def _set_row(form, label, text):
+    def _set_row(form, label, text, tooltip=None):
+        """tooltip=None leaves the label's tooltip as it was"""
         label.setText(text or "")
+        if tooltip is not None:
+            label.setToolTip(tooltip)
         # An empty form label hides its row, as an empty string hides anything it labels
         name = form.labelForField(label)
         named = name is None or bool(name.text())
