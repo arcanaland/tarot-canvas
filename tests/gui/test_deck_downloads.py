@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from tarot_canvas.models import deck_installs
-from tarot_canvas.models.deck_installs import Record
+from tarot_canvas.models.deck_installs import InstallRecord
 from tarot_canvas.ui.catalog.downloads import DeckState, deck_downloads
 from tarot_canvas.utils.package_download import DownloadFailure, FailureKind
 from tarot_canvas.utils.path_helper import get_decks_directory, get_staging_directory
@@ -105,7 +105,7 @@ def test_success_records_the_install_before_the_rescan(
     downloads.start(ENTRY)
     fake_downloads[0].succeeded.emit(str(decks_root / "aquatic-tarot"))
 
-    assert seen == [Record(ENTRY.identifier, ENTRY.version, ENTRY.package_sha256)]
+    assert seen == [InstallRecord(ENTRY.identifier, ENTRY.version, ENTRY.package_sha256)]
 
 
 def test_an_identifier_that_is_no_directory_name_fails_without_downloading(

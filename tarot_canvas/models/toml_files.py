@@ -75,10 +75,8 @@ def _parsed(file: str, stamp: tuple[int, int, int]) -> dict[str, object] | None:
 
 
 def load_cached(file: str | os.PathLike[str]) -> dict[str, object] | None:
-    """The TOML file's table, {} when there is none, or None when it can't be read
-
-    It is parsed once per change to the file. Callers share the table and must not mutate it.
-    """
+    """The TOML files table. It is parsed once per change to the file.
+    Callers share the table and must not mutate it."""
     stamp = _stamp(file)
     if stamp is None:
         return {}
@@ -86,7 +84,7 @@ def load_cached(file: str | os.PathLike[str]) -> dict[str, object] | None:
 
 
 def forget_cached() -> None:
-    """Make the next load_cached read from disk, for a change the stat might not show"""
+    """Make the next load_cached read from disk"""
     _parsed.cache_clear()
 
 

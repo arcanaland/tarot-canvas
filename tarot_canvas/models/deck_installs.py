@@ -27,7 +27,9 @@ type Decks = dict[str, object]
 
 
 @dataclass(frozen=True)
-class Record:
+class InstallRecord:
+    """A record for an installed deck"""
+
     identifier: str
     version: str
     sha256: str | None = None
@@ -38,12 +40,12 @@ def installs_file() -> Path:
 
 
 def _root() -> Path:
-    """The only root the catalog writes to"""
+    """The root dir the catalog writes to"""
     return get_decks_directory()[0]
 
 
 def _load() -> dict[str, object] | None:
-    """Load the table from the file"""
+    """Load the table from installs.toml"""
     return load_cached(installs_file())
 
 
@@ -52,12 +54,12 @@ def _decks(table: dict[str, object]) -> Decks:
     return section if isinstance(section, dict) else {}
 
 
-def _record(raw: object) -> Record | None:
+def _record(raw: object) -> InstallRecord | None:
     match raw:
         case {"identifier": str(identifier), "version": str(version), "sha256": str(sha256)}:
-            return Record(identifier, version, sha256)
+            return InstallRecord(identifier, version, sha256)
         case {"identifier": str(identifier), "version": str(version)} if "sha256" not in raw:
-            return Record(identifier, version)
+            return InstallRecord(identifier, version)
         case _:
             return None
 
@@ -119,14 +121,14 @@ def _dir_name(deck: Deck) -> str | None:
     return path.name
 
 
-def _believed(raw: object, deck: Deck) -> Record | None:
+def _believed(raw: object, deck: Deck) -> InstallRecord | None:
     found = _record(raw)
     if found is None or found.identifier != deck.metadata.identifier:
         return None
     return found
 
 
-def installed(deck: Deck) -> Record | None:
+def installed(deck: Deck) -> InstallRecord | None:
     """The deck's believed record, or None"""
     name = _dir_name(deck)
     if name is None:
@@ -136,18 +138,14 @@ def installed(deck: Deck) -> Record | None:
 
 
 def adopt(entries: Iterable[CatalogEntry], decks: Iterable[Deck]) -> bool:
-    """Record unrecorded decks in the index
-
-    A deck is adopted when it sits in the primary root under the entry's directory name, declares
-    the entry's identifier, and its version is no newer than the entry's. It is recorded with its
-    own version and no sha256, since its package was never seen.
-    """
+    """Go through our decks and adopt the ones that were installed from the catalog"""
     # catalog imports this module for is_installed
     from tarot_canvas.models.catalog import parse_version
 
     table = _load()
     if table is None:
         return False
+
     stored = _decks(table)
 
     by_dir: dict[str, CatalogEntry] = {}
@@ -162,15 +160,24 @@ def adopt(entries: Iterable[CatalogEntry], decks: Iterable[Deck]) -> bool:
         name = _dir_name(deck)
         if name is None:
             continue
+
         entry = by_dir.get(name)
         if entry is None or _believed(stored.get(name), deck) is not None:
             continue
+
+        # found a deck for the same dir
+
         identifier, version = deck.metadata.identifier, deck.metadata.version
         if identifier != entry.identifier or version is None:
             continue
+
+        # candidate deck has the correct identifier now
+
+        # check if they have a newer deck
         mine, theirs = parse_version(version), parse_version(entry.version)
         if mine is None or theirs is None or mine > theirs:
             continue
+
         adopted[name] = _as_table(entry.identifier, version, None)
 
     if not adopted:

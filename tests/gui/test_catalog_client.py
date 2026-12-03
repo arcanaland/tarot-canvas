@@ -465,7 +465,9 @@ def test_the_cached_index_adopts_an_older_install(make, cache, old_marseille):
 
     make().activate()
 
-    assert deck_installs.installed(old_marseille) == deck_installs.Record(MARSEILLE_ID, "1.0")
+    assert deck_installs.installed(old_marseille) == deck_installs.InstallRecord(
+        MARSEILLE_ID, "1.0"
+    )
 
 
 def test_a_fetched_index_adopts_an_older_install(make, transport, old_marseille, installs_file):
@@ -474,4 +476,6 @@ def test_a_fetched_index_adopts_an_older_install(make, transport, old_marseille,
 
     transport.reply(INDEX_URL, 200, MARSEILLE, etag='"v1"')
 
-    assert deck_installs.installed(old_marseille) == deck_installs.Record(MARSEILLE_ID, "1.0")
+    assert deck_installs.installed(old_marseille) == deck_installs.InstallRecord(
+        MARSEILLE_ID, "1.0"
+    )

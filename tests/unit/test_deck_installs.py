@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from tarot_canvas.models import deck_installs
-from tarot_canvas.models.deck_installs import Record
+from tarot_canvas.models.deck_installs import InstallRecord
 from tarot_canvas.models.deck_types import DeckMetadata
 from tests.unit.test_library_model import catalog_entry
 
@@ -34,7 +34,7 @@ def stored(file):
 def test_a_record_round_trips(installs_file, decks_root):
     deck_installs.record("cbd-marseille", MARSEILLE_ID, "1.0", SHA)
 
-    assert deck_installs.installed(deck(decks_root / "cbd-marseille")) == Record(
+    assert deck_installs.installed(deck(decks_root / "cbd-marseille")) == InstallRecord(
         MARSEILLE_ID, "1.0", SHA
     )
     assert stored(installs_file) == {
@@ -178,6 +178,6 @@ def test_a_hand_edit_is_read_again(installs_file, decks_root):
         f'[decks."cbd-marseille"]\nidentifier = "{MARSEILLE_ID}"\nversion = "0.9.1"\n'
     )
 
-    assert deck_installs.installed(deck(decks_root / "cbd-marseille")) == Record(
+    assert deck_installs.installed(deck(decks_root / "cbd-marseille")) == InstallRecord(
         MARSEILLE_ID, "0.9.1"
     )
