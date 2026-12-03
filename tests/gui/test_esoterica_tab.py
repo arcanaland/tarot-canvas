@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 from PyQt6.QtCore import QCoreApplication, QEvent, QPoint, QRect, QSize, Qt
-from PyQt6.QtGui import QIcon, QPalette, QPixmap
+from PyQt6.QtGui import QFontMetricsF, QIcon, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QFormLayout,
     QLabel,
@@ -1377,3 +1377,90 @@ def test_a_reversed_text_is_never_the_body_and_the_body_has_no_label(qtbot, labe
         "Text (Reversed)",
         body_html("Reversed."),
     ]
+
+
+# -- an arrow after the byline opens the source in the Library ----------------------------------
+
+
+def linked(name, author, identifier="me/example"):
+    return SourceReading(
+        name, author, (Entry(PASSAGES, "text", Role.PRINCIPAL, "Body."),), (), identifier=identifier
+    )
+
+
+def ink(button):
+    """The colour of the arrow's drawn pixels"""
+    image = button.icon().pixmap(button.iconSize()).toImage()
+    pixels = (image.pixelColor(x, y) for x in range(image.width()) for y in range(image.height()))
+    return {colour.rgb() for colour in pixels if colour.alpha() == 255}
+
+
+def test_a_source_with_an_identifier_has_a_plain_byline_and_an_arrow_after_it(qtbot):
+    widget = make_widget(qtbot, linked("Example", "Jane Done"))
+
+    assert widget.source.textFormat() == Qt.TextFormat.PlainText
+    assert widget.source.text() == "Example · Jane Done"
+    assert widget.to_source is not None
+    assert widget.to_source.autoRaise()
+    assert widget.to_source.toolTip() == "Example"
+    assert widget.to_source.accessibleName() == "Example"
+    cap = QFontMetricsF(widget.source.font()).capHeight()
+    assert widget.to_source.iconSize().height() == round(cap / esoterica_tab.ARROW_INK)
+    assert widget.to_source.iconSize().height() < widget.source.fontMetrics().height()
+
+
+def test_the_arrow_comes_between_the_byline_and_the_reseated_icon(qtbot):
+    widget = make_widget(qtbot, linked("Example", None))
+
+    row = widget.layout().itemAt(0).layout()
+    order = [row.itemAt(i).widget() for i in range(row.count() - 1)]
+    assert order == [widget.source, widget.to_source, widget.reseated]
+
+
+def test_clicking_the_arrow_gives_the_sources_identifier(qtbot):
+    widget = make_widget(qtbot, linked("Example", None))
+
+    with qtbot.waitSignal(widget.source_activated) as blocker:
+        widget.to_source.click()
+
+    assert blocker.args == ["me/example"]
+
+
+def test_clicking_the_byline_gives_the_sources_identifier(qtbot):
+    widget = make_widget(qtbot, linked("Example", None))
+    widget.show()
+    qtbot.waitExposed(widget)
+
+    assert widget.source.cursor().shape() == Qt.CursorShape.PointingHandCursor
+    with qtbot.waitSignal(widget.source_activated) as blocker:
+        qtbot.mouseClick(widget.source, Qt.MouseButton.LeftButton)
+
+    assert blocker.args == ["me/example"]
+
+
+def test_a_reading_without_an_identifier_has_no_arrow_and_its_byline_does_nothing(qtbot):
+    widget = make_widget(qtbot, essay("Example", "Jane Done", "Body."))
+
+    assert widget.to_source is None
+    assert widget.findChild(QToolButton, "to_source") is None
+    assert widget.source.cursor().shape() != Qt.CursorShape.PointingHandCursor
+    with qtbot.assertNotEmitted(widget.source_activated):
+        qtbot.mouseClick(widget.source, Qt.MouseButton.LeftButton)
+
+
+def test_the_arrow_takes_the_muted_colour_after_a_palette_change(qtbot, theme_palette):
+    widget = make_widget(qtbot, linked("Example", None))
+
+    widget.setPalette(theme_palette)
+
+    assert ink(widget.to_source) == {muted_text(theme_palette).rgb()}
+
+
+def test_the_tab_passes_a_source_arrow_on(qtbot, stub_manager):
+    stub_manager([linked("Example", None)])
+    tab = make_tab(qtbot)
+
+    with qtbot.waitSignal(tab.source_activated) as blocker:
+        tab.passage_widgets[0].to_source.click()
+
+    assert blocker.args == ["me/example"]

@@ -645,7 +645,10 @@ def test_without_a_deck_every_source_is_read_in_name_order(mixed):
 
     assert names(readings) == ["mine", "other", "plain", "rws"]
     assert [text(r) for r in readings] == ["Written at 08."] * 4
-    assert all(r == SourceReading(r.name, r.author, r.entries, r.groups) for r in readings)
+    assert all(
+        r == SourceReading(r.name, r.author, r.entries, r.groups, identifier=r.identifier)
+        for r in readings
+    )
 
 
 def test_a_source_about_this_deck_comes_first_and_one_about_another_is_left_out(mixed):
