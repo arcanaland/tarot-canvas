@@ -551,13 +551,19 @@ class PassageWidget(QFrame):
         return button
 
     def _draw_to_source(self, colour):
-        """The arrow as tall as the byline's capitals, in the byline's muted colour"""
+        """The arrow as tall as the byline's capitals, but shorter than its line, in the
+        byline's muted colour"""
         if self.to_source is None:
             return
         icon = QIcon.fromTheme("go-next")
         if icon.isNull():
             icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowRight)
-        size = round(QFontMetricsF(self.source.font()).capHeight() / ARROW_INK)
+        # Hinting can round small capitals up until the arrow fills the line: DejaVu Sans
+        # at the byline's 7.65pt has capitals of 8px on a line of 11
+        size = min(
+            round(QFontMetricsF(self.source.font()).capHeight() / ARROW_INK),
+            self.source.fontMetrics().height() - 1,
+        )
         image = tint_icon(icon, size, self.devicePixelRatioF(), colour)
         self.to_source.setIconSize(QSize(size, size))
         self.to_source.setIcon(QIcon(QPixmap.fromImage(image)))

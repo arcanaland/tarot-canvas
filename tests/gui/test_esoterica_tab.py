@@ -1405,8 +1405,21 @@ def test_a_source_with_an_identifier_has_a_plain_byline_and_an_arrow_after_it(qt
     assert widget.to_source.toolTip() == "Example"
     assert widget.to_source.accessibleName() == "Example"
     cap = QFontMetricsF(widget.source.font()).capHeight()
-    assert widget.to_source.iconSize().height() == round(cap / esoterica_tab.ARROW_INK)
-    assert widget.to_source.iconSize().height() < widget.source.fontMetrics().height()
+    line = widget.source.fontMetrics().height()
+    assert widget.to_source.iconSize().height() == min(
+        round(cap / esoterica_tab.ARROW_INK), line - 1
+    )
+    assert widget.to_source.iconSize().height() < line
+
+
+def test_the_arrow_stays_shorter_than_the_line_when_the_capitals_would_make_it_fill_it(
+    qtbot, monkeypatch
+):
+    monkeypatch.setattr(esoterica_tab, "ARROW_INK", 0.1)
+
+    widget = make_widget(qtbot, linked("Example", "Jane Done"))
+
+    assert widget.to_source.iconSize().height() == widget.source.fontMetrics().height() - 1
 
 
 def test_the_arrow_comes_between_the_byline_and_the_reseated_icon(qtbot):
