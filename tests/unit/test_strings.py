@@ -27,3 +27,21 @@ def test_the_two_spellings_share_a_label(monkeypatch):
     monkeypatch.setitem(ESOTERICA, "x_numerology", "")
 
     assert label_for("x_numerology") == label_for("numerology") == "N"
+
+
+def test_a_reversed_passage_is_labelled_after_its_upright():
+    assert label_for("reversed.advice.fortune_telling") == "A Potential Future (Reversed)"
+
+
+def test_a_reversed_passage_whose_upright_is_unlabelled_stays_hidden():
+    assert label_for("reversed.x_marseille_image") == ""
+
+
+def test_a_reversed_body_has_a_label_of_its_own():
+    assert label_for("reversed.text") == "Reversed"
+
+
+def test_a_reversed_passage_can_have_a_label_of_its_own(monkeypatch):
+    monkeypatch.setitem(ESOTERICA, "reversed.advice.timing", "Own")
+
+    assert label_for("reversed.advice.timing") == "Own"

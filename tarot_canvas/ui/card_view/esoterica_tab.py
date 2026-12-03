@@ -22,7 +22,14 @@ from PyQt6.QtWidgets import (
 
 from tarot_canvas.models.esoterica import get_esoterica_manager
 from tarot_canvas.models.esoterica_events import esoterica_events
-from tarot_canvas.models.esoterica_registry import FAMILIES, GROUPS, SYMBOLS, Role
+from tarot_canvas.models.esoterica_registry import (
+    FAMILIES,
+    GROUPS,
+    SYMBOLS,
+    Role,
+    is_reversed,
+    upright_of,
+)
 from tarot_canvas.settings import (
     get_esoterica_expanded,
     get_esoterica_hidden,
@@ -144,13 +151,19 @@ def line_row(value):
 LEAD_ROLES = (Role.EPITHET, Role.KEYWORDS)
 
 
+def _is_reversed(entry):
+    return is_reversed(entry.slot, entry.key)
+
+
 def lead_of(reading, roles=LEAD_ROLES):
     """What heads a source's frame, as (role, entries), or None.
 
-    The first of `roles` the source has for the card: every epithet, or its first keywords.
+    The first of `roles` the source has upright for the card: every epithet, or its first
+    keywords.
     """
+    upright = [entry for entry in reading.entries if not _is_reversed(entry)]
     for role in roles:
-        entries = tuple(entry for entry in reading.entries if entry.role is role)
+        entries = tuple(entry for entry in upright if entry.role is role)
         if role is Role.KEYWORDS:
             entries = entries[:1]
         if entries:
@@ -339,7 +352,7 @@ class PassageWidget(QFrame):
             self.lead = lead_row(entries)
             layout.addWidget(self.lead)
 
-        own = [entry for entry in own if entry.role is not Role.EPITHET]
+        own = [entry for entry in own if entry.role is not Role.EPITHET or _is_reversed(entry)]
         rows = self._rows(own)
         if (groups := self._groups(reading.groups)) is not None:
             rows.append(groups)
@@ -365,8 +378,23 @@ class PassageWidget(QFrame):
             return None
         return _stack([self._heading(text), make_body()], HEADING_TO_BODY)
 
+    def _reversed_row(self, entry):
+        """Under its own label, never as the body, whatever its upright's role"""
+        upright = upright_of(entry.key)
+        if upright == "questions":
+            make_row = list_row
+        elif upright == "affirmation":
+            make_row = affirmation_row
+        elif entry.role in (Role.KEYWORDS, Role.EPITHET):
+            make_row = line_row
+        else:
+            make_row = prose_row
+        return self._labelled(entry.key, lambda: make_row(entry.value))
+
     def _row(self, entry):
         value = entry.value
+        if _is_reversed(entry):
+            return self._reversed_row(entry)
         if entry.role is Role.KEYWORDS:
             return line_row(value)
         if entry.role is Role.EPITHET:

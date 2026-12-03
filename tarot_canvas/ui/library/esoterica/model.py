@@ -20,6 +20,7 @@ CountRole = Qt.ItemDataRole.UserRole + 36
 TypeRole = Qt.ItemDataRole.UserRole + 37
 
 SECTION_PINNED = "pinned"
+SECTION_YOURS = "yours"
 SECTION_INSTALLED = "installed"
 SECTION_NOT_READ = "not_read"
 
@@ -95,19 +96,23 @@ class EsotericaListModel(QAbstractListModel):
             if _matches(folded, source["name"], source["author"], identifier)
         ]
         pinned = [pair for pair in shown if pair[0] in self._pinned]
-        installed = [pair for pair in shown if pair[0] not in self._pinned]
+        unpinned = [pair for pair in shown if pair[0] not in self._pinned]
+        yours = [pair for pair in unpinned if not pair[1]["included"]]
+        installed = [pair for pair in unpinned if pair[1]["included"]]
         not_read = [item for item in self._manager.not_read if _matches(folded, item.path.name)]
         not_read.sort(key=lambda item: str(item.path))
 
         self._rows = []
         # A section with no rows has no heading
         self._shows_pins = bool(pinned)
-        if pinned:
-            self._rows.append((RowKind.SECTION, SECTION_PINNED))
-            self._rows.extend((RowKind.SOURCE, pair) for pair in pinned)
-        if installed:
-            self._rows.append((RowKind.SECTION, SECTION_INSTALLED))
-            self._rows.extend((RowKind.SOURCE, pair) for pair in installed)
+        for section, pairs in (
+            (SECTION_PINNED, pinned),
+            (SECTION_YOURS, yours),
+            (SECTION_INSTALLED, installed),
+        ):
+            if pairs:
+                self._rows.append((RowKind.SECTION, section))
+                self._rows.extend((RowKind.SOURCE, pair) for pair in pairs)
         if not_read:
             self._rows.append((RowKind.SECTION, SECTION_NOT_READ))
             self._rows.extend((RowKind.NOT_READ, item) for item in not_read)
