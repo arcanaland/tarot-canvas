@@ -5,7 +5,7 @@ from itertools import groupby
 from math import ceil
 
 from PyQt6.QtCore import QEvent, QSize, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QIcon, QPainter, QPalette, QTextDocument
+from PyQt6.QtGui import QFontMetricsF, QIcon, QPainter, QPalette, QPixmap, QTextDocument
 from PyQt6.QtWidgets import (
     QFormLayout,
     QFrame,
@@ -62,6 +62,7 @@ from tarot_canvas.ui.widgets.placeholder_message import (
     ICON_SIZE,
     PlaceholderMessage,
     TintedIcon,
+    tint_icon,
 )
 
 log = logging.getLogger(__name__)
@@ -70,6 +71,9 @@ PLACEHOLDER_ICON = files("tarot_canvas.resources.icons").joinpath("esoterica.svg
 
 HEADER_ICON = PLACEHOLDER_ICON
 HEADER_ICON_SIZE = 22
+
+# The share of go-next's height its chevron fills (12 of Breeze's 16 units)
+ARROW_INK = 0.75
 
 ESOTERICA_FAQ_ANCHOR = "how-do-i-add-my-own-keywords-for-cards"
 
@@ -274,6 +278,16 @@ class Byline(QLabel):
     """A word-wrapped label that asks for its whole text on one line, so beside an icon it
     wraps only when the row is too narrow, not at QLabel's guess"""
 
+    # A left click on the text
+    clicked = pyqtSignal()
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(
+            event.position().toPoint()
+        ):
+            self.clicked.emit()
+
     def sizeHint(self):
         hint = super().sizeHint()
         document = QTextDocument()
@@ -288,13 +302,14 @@ class Byline(QLabel):
         return QSize(max(width, hint.width()), hint.height())
 
 
-def byline_row(byline, icon_label):
-    """The byline with the icon just after it"""
+def byline_row(byline, *icons):
+    """The byline with the icons just after it"""
     row = QHBoxLayout()
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(units.SMALL_SPACING)
     row.addWidget(byline)
-    row.addWidget(icon_label)
+    for icon in icons:
+        row.addWidget(icon)
     row.addStretch(1)
     return row
 
@@ -309,6 +324,8 @@ class PassageWidget(QFrame):
 
     # A fold's id, and whether it is now open
     fold_toggled = pyqtSignal(str, bool)
+    # The source's identifier, when its name in the byline is followed
+    source_activated = pyqtSignal(str)
 
     def __init__(self, reading, card=None, parent=None, expanded=(), hidden=(), deck=None):
         super().__init__(parent)
@@ -336,11 +353,18 @@ class PassageWidget(QFrame):
         self.source.setTextFormat(Qt.TextFormat.PlainText)
         self.source.setWordWrap(True)
         typography.apply(self.source, typography.Role.SMALL, reading=True)
+        # After it, an arrow to the source in the Library; the byline is a target too
+        self.to_source = None
+        if reading.identifier:
+            self.to_source = self._to_source_button(reading)
+            self.source.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.source.clicked.connect(self._on_source_activated)
         # Beside it, an icon when the source wrote this card's text at another ID
         self.reseated = QLabel()
         self.reseated.setObjectName("reseated")
         draw_reseated_icon(self.reseated, reseated_note(reading, deck), self.source)
-        layout.addLayout(byline_row(self.source, self.reseated))
+        icons = [self.to_source] if self.to_source else []
+        layout.addLayout(byline_row(self.source, *icons, self.reseated))
 
         # The frame's heading: the author's own name for the card, or else the keywords
         own = list(reading.entries)
@@ -512,6 +536,40 @@ class PassageWidget(QFrame):
         headers = [fold.header for folds in self.folds.values() for fold in folds]
         for label in [self.source, *self.headings, *headers]:
             label.setPalette(_muted(label.palette(), muted))
+        self._draw_to_source(muted)
+
+    def _to_source_button(self, reading):
+        """A flat arrow, named for the source, that opens it in the Library"""
+        button = QToolButton()
+        button.setObjectName("to_source")
+        button.setAutoRaise(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setToolTip(reading.name)
+        button.setAccessibleName(reading.name)
+        self._source_identifier = reading.identifier
+        button.clicked.connect(self._on_source_activated)
+        return button
+
+    def _draw_to_source(self, colour):
+        """The arrow as tall as the byline's capitals, but shorter than its line, in the
+        byline's muted colour"""
+        if self.to_source is None:
+            return
+        icon = QIcon.fromTheme("go-next")
+        if icon.isNull():
+            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowRight)
+        # Hinting can round small capitals up until the arrow fills the line: DejaVu Sans
+        # at the byline's 7.65pt has capitals of 8px on a line of 11
+        size = min(
+            round(QFontMetricsF(self.source.font()).capHeight() / ARROW_INK),
+            self.source.fontMetrics().height() - 1,
+        )
+        image = tint_icon(icon, size, self.devicePixelRatioF(), colour)
+        self.to_source.setIconSize(QSize(size, size))
+        self.to_source.setIcon(QIcon(QPixmap.fromImage(image)))
+
+    def _on_source_activated(self):
+        self.source_activated.emit(self._source_identifier)
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -528,6 +586,9 @@ class PassageWidget(QFrame):
 
 class EsotericaTab(QWidget):
     """Tab displaying esoteric information about a tarot card"""
+
+    # A source's identifier, from its name in a passage's byline
+    source_activated = pyqtSignal(str)
 
     def __init__(self, card=None, deck=None, parent=None):
         super().__init__(parent)
@@ -765,6 +826,7 @@ class EsotericaTab(QWidget):
         for reading in readings:
             passage_widget = PassageWidget(reading, card, self, expanded, hidden, self.deck)
             passage_widget.fold_toggled.connect(self._on_fold_toggled)
+            passage_widget.source_activated.connect(self.source_activated)
             self.content_layout.insertWidget(self.content_layout.count() - 1, passage_widget)
             # Now rather than when the layout gets to it, or the scroll range is briefly empty
             passage_widget.show()

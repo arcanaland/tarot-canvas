@@ -44,12 +44,14 @@ from PyQt6.QtWidgets import (
 
 from tarot_canvas.models import deck_writer, readings, spreads
 from tarot_canvas.models.deck_library import DeckLibrary, deck_library
+from tarot_canvas.models.esoterica import get_esoterica_manager
 from tarot_canvas.models.identifiers import PATTERN, resolve
 from tarot_canvas.models.reading_events import reading_events
 from tarot_canvas.settings import (
     EXPLORER_VISIBLE_DEFAULT,
     EXPLORER_VISIBLE_KEY,
     LIBRARY_VIEW_DECKS,
+    LIBRARY_VIEW_ESOTERICA,
     LIBRARY_VIEW_SPREADS,
     MAIN_WINDOW_GEOMETRY_KEY,
     SHOW_AVAILABLE_DECKS_DEFAULT,
@@ -825,6 +827,7 @@ class MainWindow(QMainWindow):
     def add_card_tab(self, card_tab):
         """Adopt a card view tab. Every construction site must come through here."""
         card_tab.navigation_requested.connect(self.handle_tab_navigation)
+        card_tab.identifier_activated.connect(self.open_identifier)
         self.close_welcome_tab()
         self.tab_widget.addTab(card_tab, "")
         self.raise_tab_into(card_tab, card_tab)
@@ -921,7 +924,13 @@ class MainWindow(QMainWindow):
             return None
 
     def open_identifier(self, identifier):
-        """A deck's tab, its catalog row, or a pattern's decks, for a linked identifier"""
+        """An esoterica source's Library row, a deck's tab, its catalog row, or a pattern's
+        decks, for a linked identifier"""
+        if identifier in get_esoterica_manager().sources:
+            library_tab = self.new_library_tab(LIBRARY_VIEW_ESOTERICA)
+            library_tab.search_field.clear()
+            library_tab.esoterica_page.show_source(identifier)
+            return
         found = resolve(identifier, deck_library.decks(), deck_catalog().entries())
         if found.kind == PATTERN:
             label = pattern_label(identifier)

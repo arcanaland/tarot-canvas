@@ -106,6 +106,8 @@ class SourceReading:
     divergent: bool = False
     # The pattern the source declares, when it was read for a deck
     pattern: str | None = None
+    # The source's [meta].identifier
+    identifier: str | None = None
 
 
 def _is_passage_text(value):
@@ -603,6 +605,7 @@ class EsotericaManager:
                     written_at=written_at if written_at != canonical else None,
                     divergent=divergent,
                     pattern=source["pattern"] if deck is not None else None,
+                    identifier=key,
                 )
             )
 

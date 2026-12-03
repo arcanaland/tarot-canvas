@@ -38,6 +38,8 @@ from tarot_canvas.ui.widgets.zoomable_image_view import ZoomableImageView
 class CardViewTab(BaseTab):
     # Signal to notify the main window that we want to navigate
     navigation_requested = pyqtSignal(str, object)
+    # A linked identifier, for the main window to open
+    identifier_activated = pyqtSignal(str)
 
     # Define color mapping for card types and suits
     # Smallest the image pane may become.
@@ -156,6 +158,7 @@ class CardViewTab(BaseTab):
 
         # Tab 2: Esoterica
         self.esoterica_tab = EsotericaTab(self.card, self.deck, self)
+        self.esoterica_tab.source_activated.connect(self.identifier_activated)
         self.info_tabs.addTab(self.esoterica_tab, CARD_VIEW["tab_esoterica"])
 
         # Tab 3: Notes

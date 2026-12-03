@@ -193,3 +193,9 @@ def test_loading_the_default_roots_writes_nothing_into_the_bundle():
 
     assert get_esoterica_directories()[0] != BUNDLED_ESOTERICA_PATH
     assert stamps() == before
+
+
+def test_each_reading_carries_its_sources_identifier(bundled):
+    readings = bundled.read_card("major_arcana.00")
+
+    assert [r.identifier for r in readings] == [MCELROY, WAITE]

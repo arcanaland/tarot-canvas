@@ -92,6 +92,12 @@ class EsotericaPage(LibraryListPage):
         """Select a source by identifier, or a skipped file by path"""
         return self._select_index(self._index_for(key))
 
+    def show_source(self, key):
+        """Select a source and open its details, as activating its row does"""
+        index = self._index_for(key)
+        if self._select_index(index):
+            self._on_activated(index)
+
     # -- the row menu -----------------------------------------------------
 
     def row_menu(self, index):
