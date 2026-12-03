@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tarot_canvas.models import deck_installs
 from tarot_canvas.models.catalog import (
     INDEX_FORMAT,
     INDEX_TTL,
@@ -13,6 +14,7 @@ from tarot_canvas.models.catalog import (
     index_action,
     is_installed,
     parse_index,
+    parse_version,
     read_index,
 )
 from tarot_canvas.models.deck_types import DeckMetadata
@@ -238,6 +240,65 @@ def test_available_entries_are_those_no_deck_matches():
     assert slugs(available_entries([RWS, AQUATIC, ASCII], decks)) == ["aquatic-tarot"]
     assert available_entries([RWS, AQUATIC, ASCII], []) == [RWS, AQUATIC, ASCII]
     assert available_entries([], decks) == []
+
+
+def test_a_record_naming_another_identifier_beats_the_directory_guess(decks_root):
+    deck_installs.record("aquatic-tarot", "org.example/deck/other", "1.0")
+    recorded = deck(identifier="org.example/deck/other", path=decks_root / "aquatic-tarot")
+    assert not is_installed(AQUATIC, recorded)
+
+    unidentified = deck(path=decks_root / "aquatic-tarot")  # the record isn't believed
+    assert is_installed(AQUATIC, unidentified)
+
+
+def test_a_record_is_a_copy_of_the_entry_it_names(decks_root):
+    deck_installs.record("mine", AQUATIC.identifier, "2.0")
+    assert is_installed(AQUATIC, deck(identifier=AQUATIC.identifier, path=decks_root / "mine"))
+    assert not is_installed(RWS, deck(identifier=AQUATIC.identifier, path=decks_root / "mine"))
+
+
+# --- parse_version ---------------------------------------------------------------
+
+VERSIONS = {
+    "1": (1,),
+    "1.1": (1, 1),
+    "0.10": (0, 10),
+    "2.0.3": (2, 0, 3),
+    "01.2": (1, 2),
+}
+
+
+@pytest.mark.parametrize(("text", "parsed"), VERSIONS.items(), ids=VERSIONS.keys())
+def test_parse_version(text, parsed):
+    assert parse_version(text) == parsed
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "1.",
+        ".1",
+        "1..0",
+        "v1.0",
+        "1.-1",
+        "+1",
+        " 1.0",
+        "1.0 ",
+        "1.0a",
+        "\u0661.\u0660",
+        None,
+        1,
+    ],
+)
+def test_an_unparseable_version_is_none(text):
+    assert parse_version(text) is None
+
+
+def test_versions_order_by_number_not_text():
+    assert parse_version("1.0") < parse_version("1.1") < parse_version("2.0")
+    assert parse_version("0.4") < parse_version("0.10")
+    assert parse_version("1") < parse_version("1.0")
 
 
 # --- index_action ----------------------------------------------------------------

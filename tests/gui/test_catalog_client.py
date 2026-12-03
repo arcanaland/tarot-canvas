@@ -5,11 +5,14 @@ import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from tarot_canvas._version import __version__
+from tarot_canvas.models import deck_installs
 from tarot_canvas.models.catalog import INDEX_URL, IndexMeta, parse_index
+from tarot_canvas.models.deck_types import DeckMetadata
 from tarot_canvas.settings import SHOW_AVAILABLE_DECKS_KEY, get_settings
 from tarot_canvas.ui.catalog import client as catalog_client
 from tarot_canvas.ui.catalog.client import DeckCatalog, deck_catalog
@@ -438,3 +441,37 @@ def test_the_parsed_fixture_is_what_the_client_serves(make, transport, cache):
     catalog = make()
     catalog.activate()
     assert catalog.entries() == parse_index(INDEX)
+
+
+# --- adoption ----------------------------------------------------------------------
+
+MARSEILLE_ID = "land.arcana/deck/cbd-marseille"
+MARSEILLE = index(raw_entry("marseille", identifier=MARSEILLE_ID, version="1.1"))
+
+
+@pytest.fixture
+def old_marseille(decks_root, monkeypatch):
+    """A cbd-marseille installed at 1.0, before installs were recorded."""
+    deck = SimpleNamespace(
+        metadata=DeckMetadata(name="Marseille", identifier=MARSEILLE_ID, version="1.0"),
+        root_path=str(decks_root / "cbd-marseille"),
+    )
+    monkeypatch.setattr(catalog_client, "_installed_decks", lambda: [deck])
+    return deck
+
+
+def test_the_cached_index_adopts_an_older_install(make, cache, old_marseille):
+    seed(cache, body=MARSEILLE)
+
+    make().activate()
+
+    assert deck_installs.installed(old_marseille) == deck_installs.Record(MARSEILLE_ID, "1.0")
+
+
+def test_a_fetched_index_adopts_an_older_install(make, transport, old_marseille, installs_file):
+    make().activate()
+    assert not installs_file.exists()
+
+    transport.reply(INDEX_URL, 200, MARSEILLE, etag='"v1"')
+
+    assert deck_installs.installed(old_marseille) == deck_installs.Record(MARSEILLE_ID, "1.0")

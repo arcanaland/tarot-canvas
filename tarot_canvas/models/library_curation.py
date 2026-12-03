@@ -4,7 +4,7 @@ import logging
 import os
 from pathlib import Path
 
-from tarot_canvas.models import spreads
+from tarot_canvas.models import deck_installs, spreads
 from tarot_canvas.models.deck_events import deck_events
 from tarot_canvas.models.esoterica_events import esoterica_events
 from tarot_canvas.models.reading_events import reading_events
@@ -276,6 +276,8 @@ def forget_deck(path, identifier=None):
     if identifier and not deck_library.find_by_identifier(identifier):
         forgotten += [(PINNED, identifier), (HIDDEN, identifier)]
     update(DECKS, remove=forgotten)
+    # A folder reused by a double-clicked package must not inherit the catalog's record
+    deck_installs.forget(path)
 
 
 # -- esoterica ----------------------------------------------------------------------------

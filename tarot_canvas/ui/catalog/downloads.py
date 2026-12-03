@@ -2,9 +2,11 @@
 
 import enum
 from functools import partial
+from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from tarot_canvas.models import deck_installs
 from tarot_canvas.models.deck_install import install_dir_name
 from tarot_canvas.models.deck_library import deck_library
 from tarot_canvas.utils.package_download import DownloadFailure, FailureKind, PackageDownload
@@ -88,8 +90,10 @@ class DeckDownloads(QObject):
         self._progress[slug] = fraction
         self.changed.emit(slug)
 
-    def _on_succeeded(self, slug, _path):
+    def _on_succeeded(self, slug, path):
         entry = self._finish(slug)
+        # Before the rescan, so whatever it wakes finds the deck recorded; a failure only logs
+        deck_installs.record(Path(path).name, entry.identifier, entry.version, entry.package_sha256)
         # The rescan's decks_changed turns the ghost into the installed deck
         deck_library.rescan()
         self.installed.emit(entry)

@@ -199,6 +199,28 @@ def curation_file(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def installs_file(tmp_path, monkeypatch):
+    """Catalog installs are recorded in a fresh installs.toml."""
+    from tarot_canvas.models import deck_installs
+
+    file = tmp_path / "installs.toml"
+    monkeypatch.setattr(deck_installs, "installs_file", lambda: file)
+    monkeypatch.setattr(deck_installs, "_cache", None)
+    return file
+
+
+@pytest.fixture
+def decks_root(tmp_path, monkeypatch):
+    """The primary decks root, the only one the catalog writes, as a fresh folder."""
+    from tarot_canvas.models import deck_installs
+
+    root = tmp_path / "decks-root"
+    root.mkdir()
+    monkeypatch.setattr(deck_installs, "_root", lambda: root)
+    return root
+
+
+@pytest.fixture(autouse=True)
 def fresh_reading_events(monkeypatch):
     """A ReadingEvents per test, so no test's emit reaches an earlier test's widgets."""
     monkeypatch.setattr("tarot_canvas.models.reading_events._instance", None)

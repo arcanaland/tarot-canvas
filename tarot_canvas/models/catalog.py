@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from tarot_canvas.models import deck_installs
 from tarot_canvas.models.deck_install import install_dir_name
 
 INDEX_URL = "https://raw.githubusercontent.com/arcanaland/reference-decks/main/index.json"
@@ -17,6 +18,7 @@ INDEX_TTL = timedelta(hours=24)
 log = logging.getLogger(__name__)
 
 _SHA256 = re.compile(r"[0-9a-fA-F]{64}")
+_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 _REQUIRED_TEXT = (
     "slug",
     "identifier",
@@ -167,7 +169,19 @@ def _label(raw):
     return repr(raw.get("slug")) if isinstance(raw, dict) else repr(raw)[:40]
 
 
+def parse_version(text):
+    """A deck version as a tuple to compare, or None; "0.10" comes after "0.4"."""
+    if not isinstance(text, str) or not _VERSION.fullmatch(text):
+        return None
+    return tuple(int(part) for part in text.split("."))
+
+
 def is_installed(entry, deck):
+    recorded = deck_installs.installed(deck)
+    if recorded is not None:
+        return recorded.identifier == entry.identifier
+
+    # A guess, for display only: an updater trusts the record alone
     identifier = deck.metadata.identifier
     if identifier:
         return identifier == entry.identifier
