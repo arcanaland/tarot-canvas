@@ -808,6 +808,9 @@ def test_search_keeps_the_sections_and_their_order(qtbot, four):
 
 
 MCELROY = "A Guide to Tarot Card Meanings"
+WAITE = "The Pictorial Key to the Tarot"
+MCELROY_ID = "land.arcana/esoterica/mcelroy-a-guide-to-tarot-card-meanings-2014"
+WAITE_ID = "land.arcana/esoterica/waite-the-pictorial-key-to-the-tarot-1910"
 
 
 @pytest.fixture
@@ -830,6 +833,7 @@ def test_your_sources_lead_what_came_with_the_app(qtbot, with_bundle):
         (RowKind.SOURCE, "My Notes"),
         (RowKind.SECTION, INSTALLED),
         (RowKind.SOURCE, MCELROY),
+        (RowKind.SOURCE, WAITE),
     ]
 
 
@@ -842,6 +846,7 @@ def test_pinning_your_only_source_drops_its_heading_and_leaves_installed_alone(q
         (RowKind.SOURCE, "My Notes"),
         (RowKind.SECTION, INSTALLED),
         (RowKind.SOURCE, MCELROY),
+        (RowKind.SOURCE, WAITE),
     ]
 
 
@@ -862,11 +867,64 @@ def test_a_search_that_hides_all_of_yours_hides_its_heading(qtbot, with_bundle):
 def test_your_copy_of_a_bundled_source_is_yours(qtbot, tmp_path):
     user = tmp_path / "user"
     user.mkdir()
-    bundled = next(BUNDLED_ESOTERICA_PATH.glob("mcelroy-*.toml"))
+    bundled = next(BUNDLED_ESOTERICA_PATH.glob("mcelroy/mcelroy-*.toml"))
     (user / "copy.toml").write_text(bundled.read_text(encoding="utf-8"), encoding="utf-8")
     page = make_page(qtbot, EsotericaManager([user, BUNDLED_ESOTERICA_PATH]))
 
-    assert rows(page) == [(RowKind.SECTION, YOURS), (RowKind.SOURCE, MCELROY)]
+    assert rows(page) == [
+        (RowKind.SECTION, YOURS),
+        (RowKind.SOURCE, MCELROY),
+        (RowKind.SECTION, INSTALLED),
+        (RowKind.SOURCE, WAITE),
+    ]
+
+
+def test_your_copy_of_bundled_waite_is_yours(qtbot, tmp_path):
+    user = tmp_path / "user"
+    user.mkdir()
+    bundled = next(BUNDLED_ESOTERICA_PATH.glob("waite/waite-*.toml"))
+    (user / "copy.toml").write_text(bundled.read_text(encoding="utf-8"), encoding="utf-8")
+    page = make_page(qtbot, EsotericaManager([user, BUNDLED_ESOTERICA_PATH]))
+
+    assert rows(page) == [
+        (RowKind.SECTION, YOURS),
+        (RowKind.SOURCE, WAITE),
+        (RowKind.SECTION, INSTALLED),
+        (RowKind.SOURCE, MCELROY),
+    ]
+
+
+# -- the licence row ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("identifier", "shown", "written"),
+    [
+        (WAITE_ID, "Public Domain", "CC0-1.0 AND CC-PDM-1.0"),
+        (MCELROY_ID, "Uncopyright", "LicenseRef-McElroy-Uncopyright"),
+    ],
+)
+def test_a_named_licence_shows_its_name_with_the_licence_as_written_in_a_tooltip(
+    qtbot, tmp_path, identifier, shown, written
+):
+    page = make_page(qtbot, EsotericaManager([tmp_path / "user", BUNDLED_ESOTERICA_PATH]))
+
+    page.select(identifier)
+
+    assert page.details_pane.license_label.text() == shown
+    assert page.details_pane.license_label.toolTip() == written
+
+
+def test_an_unknown_licence_has_no_tooltip_after_a_named_one(qtbot, tmp_path):
+    user = tmp_path / "user"
+    write(user, "odd.toml", source("Odd", license="Ask me first"), identifier="me/odd")
+    page = make_page(qtbot, EsotericaManager([user, BUNDLED_ESOTERICA_PATH]))
+
+    page.select(WAITE_ID)
+    page.select("me/odd")
+
+    assert page.details_pane.license_label.text() == "Ask me first"
+    assert page.details_pane.license_label.toolTip() == ""
 
 
 # -- the row menu ---------------------------------------------------------------------------

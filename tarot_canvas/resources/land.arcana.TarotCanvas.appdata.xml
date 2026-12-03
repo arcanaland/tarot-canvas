@@ -58,11 +58,15 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="1.10.1" date="2026-12-10" type="development">
+    <release version="1.10.1" date="2026-12-04" type="development">
       <description>
+        <p>
+          This version focuses on improvements to esoterica.
+        </p>
         <ul>
+          <li>Adding a new built-in esoterica pack for A.E. Waite's <em>The Pictorial Key to the Tarot</em>.</li>
+          <li>Esoterica sources can now be rearranged.</li>
           <li>The details pane for the Deck View has been reworked to be less intrusive.</li>
-          <li>Esoterica sources can now be re-arranged.</li>
         </ul>
       </description>
     </release>

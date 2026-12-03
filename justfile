@@ -84,19 +84,35 @@ lint:
   uv run lint-imports
   ./scripts/slop-guard.sh
 
-# Refresh the bundled esoterica from a release, checked against its SHA256SUMS
+# Refresh one bundled esoterica source from a release, checked against its SHA256SUMS
+# e.g. just esoterica-bundle waite waite/v1.0
 [group('dev')]
-esoterica-bundle TAG:
+esoterica-bundle SOURCE TAG:
   #!/bin/bash
   set -euo pipefail
 
+  case "{{SOURCE}}" in
+    mcelroy)
+      files=(
+        mcelroy-a-guide-to-tarot-card-meanings-2014.toml
+        PROVENANCE.toml
+        LicenseRef-McElroy-Uncopyright.txt
+      )
+      ;;
+    waite)
+      files=(
+        waite-the-pictorial-key-to-the-tarot-1910.toml
+        PROVENANCE.toml
+      )
+      ;;
+    *)
+      echo "unknown esoterica source: {{SOURCE}} (known: mcelroy, waite)" >&2
+      exit 1
+      ;;
+  esac
+
   base="https://github.com/arcanaland/esoterica/releases/download/{{TAG}}"
-  files=(
-    mcelroy-a-guide-to-tarot-card-meanings-2014.toml
-    PROVENANCE.toml
-    LicenseRef-McElroy-Uncopyright.txt
-  )
-  dest=tarot_canvas/resources/esoterica
+  dest="tarot_canvas/resources/esoterica/{{SOURCE}}"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
 
@@ -111,6 +127,8 @@ esoterica-bundle TAG:
     (cd "$tmp" && echo "$sum  $f" | sha256sum -c -)
   done
 
+  # Only once every file checked out, so a renamed asset can't linger
+  rm -rf "$dest"
   mkdir -p "$dest"
   for f in "${files[@]}"; do
     cp "$tmp/$f" "$dest/"
