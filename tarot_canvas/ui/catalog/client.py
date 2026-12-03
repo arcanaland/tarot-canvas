@@ -23,6 +23,7 @@ from tarot_canvas.models.catalog import (
     index_action,
     read_index,
 )
+from tarot_canvas.models.deck_types import Deck
 from tarot_canvas.settings import (
     SHOW_AVAILABLE_DECKS_DEFAULT,
     SHOW_AVAILABLE_DECKS_KEY,
@@ -202,7 +203,7 @@ class DeckCatalog(QObject):
         if entries is not None:
             self._collect_covers()
 
-    def _adopt(self):
+    def _adopt(self) -> None:
         """Record the decks installed before installs were recorded, which the index vouches for"""
         if self._entries:
             deck_installs.adopt(self._entries, _installed_decks())
@@ -282,7 +283,7 @@ def _overrides():
     return url, ttl
 
 
-def _installed_decks():
+def _installed_decks() -> tuple[Deck, ...]:
     # Importing the library scans the disk, and importing this module must not
     from tarot_canvas.models.deck_library import deck_library
 

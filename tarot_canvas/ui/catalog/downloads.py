@@ -90,7 +90,7 @@ class DeckDownloads(QObject):
         self._progress[slug] = fraction
         self.changed.emit(slug)
 
-    def _on_succeeded(self, slug, path):
+    def _on_succeeded(self, slug: str, path: str) -> None:
         entry = self._finish(slug)
         # Before the rescan, so whatever it wakes finds the deck recorded; a failure only logs
         deck_installs.record(Path(path).name, entry.identifier, entry.version, entry.package_sha256)

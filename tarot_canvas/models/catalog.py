@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from tarot_canvas.models import deck_installs
 from tarot_canvas.models.deck_install import install_dir_name
+from tarot_canvas.models.deck_types import Deck
 
 INDEX_URL = "https://raw.githubusercontent.com/arcanaland/reference-decks/main/index.json"
 INDEX_FORMAT = 1
@@ -169,14 +170,14 @@ def _label(raw):
     return repr(raw.get("slug")) if isinstance(raw, dict) else repr(raw)[:40]
 
 
-def parse_version(text):
+def parse_version(text: object) -> tuple[int, ...] | None:
     """A deck version as a tuple to compare, or None; "0.10" comes after "0.4"."""
     if not isinstance(text, str) or not _VERSION.fullmatch(text):
         return None
     return tuple(int(part) for part in text.split("."))
 
 
-def is_installed(entry, deck):
+def is_installed(entry: CatalogEntry, deck: Deck) -> bool:
     recorded = deck_installs.installed(deck)
     if recorded is not None:
         return recorded.identifier == entry.identifier

@@ -2,6 +2,7 @@
 
 import logging
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from tarot_canvas.models import deck_installs, spreads
@@ -9,7 +10,7 @@ from tarot_canvas.models.deck_events import deck_events
 from tarot_canvas.models.esoterica_events import esoterica_events
 from tarot_canvas.models.reading_events import reading_events
 from tarot_canvas.models.spread_events import spread_events
-from tarot_canvas.models.toml_files import load_table, write_toml
+from tarot_canvas.models.toml_files import forget_cached, load_cached, write_toml
 from tarot_canvas.settings import get_settings, string_list
 from tarot_canvas.utils.path_helper import get_data_directory
 
@@ -32,39 +33,14 @@ INCLUDED_PREFIX = "included/"
 # Where esoterica's disabled sources were kept before this file, read once and removed
 LEGACY_ESOTERICA_DISABLED_KEY = "esoterica/disabled"
 
-# (the file's stat when read, its table); a write or a hand-edit changes the stat
-_cache = None
-
 
 def curation_file():
     return get_data_directory(CURATION_SUBPATH)
 
 
-def _stamp(file):
-    try:
-        status = os.stat(file)
-    except OSError:
-        return None
-    return status.st_ino, status.st_mtime_ns, status.st_size
-
-
-def _load():
+def _load() -> dict[str, object] | None:
     """The file's table, {} when there is none, or None when it can't be read"""
-    global _cache
-    file = curation_file()
-    stamp = _stamp(file)
-    if stamp is None:
-        _cache = None
-        return {}
-    if _cache is not None and _cache[0] == (file, stamp):
-        return _cache[1]
-    try:
-        table = load_table(file)
-    except (OSError, ValueError) as error:
-        log.warning("Reading no curation from unreadable %s: %s", file, error)
-        table = None
-    _cache = ((file, stamp), table)
-    return table
+    return load_cached(curation_file())
 
 
 def keys(view, kind):
@@ -79,10 +55,9 @@ def keys(view, kind):
     return [key for key in listed if isinstance(key, str)]
 
 
-def _write(change):
+def _write(change: Callable[[dict[str, object]], bool]) -> bool:
     """Re-read the file, let change(table) edit it, and write it back if it changed"""
-    global _cache
-    _cache = None  # another window may have written since
+    forget_cached()  # another window may have written since
     current = _load() or {}
     table = {
         name: dict(value) if isinstance(value, dict) else value for name, value in current.items()
@@ -96,7 +71,7 @@ def _write(change):
     except (OSError, TypeError, ValueError) as error:
         log.error("Could not write curation to %s: %s", file, error)
         return False
-    _cache = None
+    forget_cached()
     return True
 
 
@@ -264,7 +239,7 @@ def set_deck_hidden(identifier, hidden):
         deck_events().decks_changed.emit()
 
 
-def forget_deck(path, identifier=None):
+def forget_deck(path: str | os.PathLike[str], identifier: str | None = None) -> None:
     """A deck removed through the app takes what is kept about it with it
 
     Its pin and hide stay while another deck has the identifier.

@@ -188,13 +188,20 @@ def readings_base(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def fresh_toml_cache():
+    """No test reads a table another test's file left in the cache."""
+    from tarot_canvas.models import toml_files
+
+    toml_files.forget_cached()
+
+
+@pytest.fixture(autouse=True)
 def curation_file(tmp_path, monkeypatch):
     """Pins, hides and disabled sources are kept in a fresh library.toml."""
     from tarot_canvas.models import library_curation
 
     file = tmp_path / "library.toml"
     monkeypatch.setattr(library_curation, "curation_file", lambda: file)
-    monkeypatch.setattr(library_curation, "_cache", None)
     return file
 
 
@@ -205,7 +212,6 @@ def installs_file(tmp_path, monkeypatch):
 
     file = tmp_path / "installs.toml"
     monkeypatch.setattr(deck_installs, "installs_file", lambda: file)
-    monkeypatch.setattr(deck_installs, "_cache", None)
     return file
 
 

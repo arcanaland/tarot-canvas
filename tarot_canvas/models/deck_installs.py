@@ -1,25 +1,29 @@
-"""Which decks in the primary decks root were installed from the catalog (stored in installs.toml)
+"""Which decks in the primary decks root were installed from the catalog (installs.toml)"""
 
-A record proves only that the folder came from the catalog, and it is believed only while the
-deck in that folder still declares the record's identifier.
-"""
+from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tarot_canvas.models.deck_install import install_dir_name
-from tarot_canvas.models.toml_files import load_table, write_toml
+from tarot_canvas.models.deck_types import Deck
+from tarot_canvas.models.toml_files import load_cached, write_toml
 from tarot_canvas.utils.path_helper import get_data_directory, get_decks_directory
+
+if TYPE_CHECKING:
+    from tarot_canvas.models.catalog import CatalogEntry
 
 log = logging.getLogger(__name__)
 
 INSTALLS_SUBPATH = "tarot-canvas/installs.toml"
 DECKS = "decks"
 
-# (the file and its stat when read, its table); a write or a hand-edit changes the stat
-_cache = None
+# the [decks] table: a deck folder's name to its record, as stored
+type Decks = dict[str, object]
 
 
 @dataclass(frozen=True)
@@ -29,66 +33,37 @@ class Record:
     sha256: str | None = None
 
 
-def installs_file():
+def installs_file() -> Path:
     return get_data_directory(INSTALLS_SUBPATH)
 
 
-def _root():
+def _root() -> Path:
     """The only root the catalog writes to"""
     return get_decks_directory()[0]
 
 
-def _stamp(file):
-    try:
-        status = os.stat(file)
-    except OSError:
-        return None
-    return status.st_ino, status.st_mtime_ns, status.st_size
+def _load() -> dict[str, object] | None:
+    """Load the table from the file"""
+    return load_cached(installs_file())
 
 
-def _load():
-    """The file's table, {} when there is none, or None when it can't be read
-
-    The catalog asks once per entry and deck, so a table is parsed once per change to the file.
-    """
-    global _cache
-    file = installs_file()
-    stamp = _stamp(file)
-    if stamp is None:
-        _cache = None
-        return {}
-    if _cache is not None and _cache[0] == (file, stamp):
-        return _cache[1]
-    try:
-        table = load_table(file)
-    except (OSError, ValueError) as error:
-        log.warning("Reading no installs from unreadable %s: %s", file, error)
-        table = None
-    _cache = ((file, stamp), table)
-    return table
-
-
-def _decks(table):
+def _decks(table: dict[str, object]) -> Decks:
     section = table.get(DECKS)
     return section if isinstance(section, dict) else {}
 
 
-def _record(raw):
-    if not isinstance(raw, dict):
-        return None
-    identifier, version, sha256 = raw.get("identifier"), raw.get("version"), raw.get("sha256")
-    if not isinstance(identifier, str) or not isinstance(version, str):
-        return None
-    if sha256 is not None and not isinstance(sha256, str):
-        return None
-    return Record(identifier, version, sha256)
+def _record(raw: object) -> Record | None:
+    match raw:
+        case {"identifier": str(identifier), "version": str(version), "sha256": str(sha256)}:
+            return Record(identifier, version, sha256)
+        case {"identifier": str(identifier), "version": str(version)} if "sha256" not in raw:
+            return Record(identifier, version)
+        case _:
+            return None
 
 
-def _change(change):
-    """Apply change(decks) to the stored [decks] table and write it if change says so
-
-    An unreadable file is never overwritten, so a typo never loses the other records.
-    """
+def _change(change: Callable[[Decks], bool]) -> bool:
+    """Apply change(decks) to the stored [decks] table and write it"""
     table = _load()
     if table is None:
         log.warning("Not writing installs over unreadable %s", installs_file())
@@ -107,35 +82,35 @@ def _change(change):
     return True
 
 
-def _as_table(identifier, version, sha256):
+def _as_table(identifier: str, version: str, sha256: str | None) -> dict[str, str]:
     entry = {"identifier": identifier, "version": version}
     if sha256 is not None:
         entry["sha256"] = sha256
     return entry
 
 
-def record(dir_name, identifier, version, sha256=None):
+def record(dir_name: str, identifier: str, version: str, sha256: str | None = None) -> bool:
     """Remember that the folder dir_name in the primary root came from the catalog"""
 
-    def change(decks):
+    def change(decks: Decks) -> bool:
         decks[dir_name] = _as_table(identifier, version, sha256)
         return True
 
     return _change(change)
 
 
-def forget(path):
+def forget(path: str | os.PathLike[str]) -> bool:
     """Drop the record of the deck folder at path, if it has one"""
     name = Path(path).name
 
-    def change(decks):
+    def change(decks: Decks) -> bool:
         return decks.pop(name, None) is not None
 
     return _change(change)
 
 
-def _dir_name(deck):
-    """The deck's folder name, or None if it isn't directly under the primary root"""
+def _dir_name(deck: Deck) -> str | None:
+    """The deck's folder name"""
     if not deck.root_path:
         return None
     path = Path(os.path.realpath(deck.root_path))
@@ -144,14 +119,14 @@ def _dir_name(deck):
     return path.name
 
 
-def _believed(raw, deck):
+def _believed(raw: object, deck: Deck) -> Record | None:
     found = _record(raw)
     if found is None or found.identifier != deck.metadata.identifier:
         return None
     return found
 
 
-def installed(deck):
+def installed(deck: Deck) -> Record | None:
     """The deck's believed record, or None"""
     name = _dir_name(deck)
     if name is None:
@@ -160,8 +135,8 @@ def installed(deck):
     return _believed(_decks(table).get(name), deck)
 
 
-def adopt(entries, decks):
-    """Record each unrecorded deck an index entry vouches for; writes once at most
+def adopt(entries: Iterable[CatalogEntry], decks: Iterable[Deck]) -> bool:
+    """Record unrecorded decks in the index
 
     A deck is adopted when it sits in the primary root under the entry's directory name, declares
     the entry's identifier, and its version is no newer than the entry's. It is recorded with its
@@ -175,31 +150,33 @@ def adopt(entries, decks):
         return False
     stored = _decks(table)
 
-    by_dir = {}
+    by_dir: dict[str, CatalogEntry] = {}
     for entry in entries:
         try:
             by_dir.setdefault(install_dir_name(entry.identifier, entry.slug), entry)
         except ValueError:
             continue
 
-    adopted = {}
+    adopted: dict[str, dict[str, str]] = {}
     for deck in decks:
         name = _dir_name(deck)
+        if name is None:
+            continue
         entry = by_dir.get(name)
         if entry is None or _believed(stored.get(name), deck) is not None:
             continue
         identifier, version = deck.metadata.identifier, deck.metadata.version
-        if identifier != entry.identifier:
+        if identifier != entry.identifier or version is None:
             continue
         mine, theirs = parse_version(version), parse_version(entry.version)
         if mine is None or theirs is None or mine > theirs:
             continue
-        adopted[name] = _as_table(identifier, version, None)
+        adopted[name] = _as_table(entry.identifier, version, None)
 
     if not adopted:
         return False
 
-    def change(decks):
+    def change(decks: Decks) -> bool:
         decks.update(adopted)
         return True
 
