@@ -2,10 +2,11 @@
 
 from typing import NamedTuple
 
+from tarot_canvas.models.deck_types import DeckMetadata
 from tarot_canvas.models.esoterica import TDM
 from tarot_canvas.models.identifiers import resolve
 from tarot_canvas.ui.dates import format_date
-from tarot_canvas.ui.strings import DECK_VIEW, label_for, license_name
+from tarot_canvas.ui.strings import DECK_VIEW, label_for, license_as_written, license_name
 from tarot_canvas.ui.widgets.pane_text import display_address, is_link
 
 LINK_PREFIX = "links."
@@ -228,13 +229,15 @@ def licence_link(metadata):
     return metadata.rights_status if is_web_address(metadata.rights_status) else None
 
 
-def licence_tooltip(metadata):
-    """The licence item's tooltip: what is passed on, and the credit line"""
+def licence_tooltip(metadata: DeckMetadata) -> str:
+    """The licence item's tooltip: the licence as written, what is passed on, and the credit"""
     tip = DECK_VIEW["licence_tooltip"].format(
         redistribution=DECK_VIEW[sharing_key("redistribution", metadata.redistribution)],
         derivation=DECK_VIEW[sharing_key("derivation", metadata.derivation)],
     )
-    return "\n".join(filter(None, (tip, metadata.attribution)))
+    return "\n".join(
+        filter(None, (license_as_written(metadata.license), tip, metadata.attribution))
+    )
 
 
 def row_identifier(metadata, key):

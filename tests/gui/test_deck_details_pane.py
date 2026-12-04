@@ -93,6 +93,18 @@ def test_it_shows_each_field(pane):
     assert pane.attribution_label.text() == "A credit line"
 
 
+def test_a_licence_in_any_order_is_named_with_the_written_form_on_hover(pane):
+    pane.show_details(replace(AVAILABLE, license="CC-PDM-1.0 AND CC0-1.0"))
+    assert pane.license_label.text() == "Public Domain"
+    assert pane.license_label.toolTip() == "CC-PDM-1.0 AND CC0-1.0"
+
+    pane.show_details(AVAILABLE)
+    assert pane.license_label.toolTip() == "CC-BY-NC-SA-3.0"
+
+    pane.show_details(replace(AVAILABLE, license="Ask me first"))
+    assert not pane.license_label.toolTip()
+
+
 def test_index_text_is_never_read_as_markup(pane):
     pane.show_details(replace(FAILED, description="<b>bold</b>"))
     index_labels = [
