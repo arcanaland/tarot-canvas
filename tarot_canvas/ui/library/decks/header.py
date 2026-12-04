@@ -39,7 +39,7 @@ from tarot_canvas.ui.library.decks.deck_metadata import (
     reseat_note,
     row_identifier,
 )
-from tarot_canvas.ui.strings import DECK_VIEW, license_name
+from tarot_canvas.ui.strings import DECK_VIEW, license_as_written, license_name
 from tarot_canvas.ui.typography import wrapped_lines
 from tarot_canvas.ui.widgets.cover_banner import (
     BANNER_PADDING,
@@ -155,6 +155,8 @@ class DetailsForm(QWidget):
                 )
                 # A long address is one word; the pane is narrower than some
                 field.setMinimumWidth(1)
+                if row.key == "license":
+                    field.setToolTip(license_as_written(metadata.license) or "")
                 form.addRow(name, field)
                 self.labels[row.key] = field
                 self.paths[row.key] = row.path

@@ -1,5 +1,7 @@
 """Every string the app shows"""
 
+import re
+
 from tarot_canvas.models.esoterica_registry import PASSAGES, is_reversed, upright_of
 
 # Menus, the command palette and shortcuts
@@ -935,8 +937,38 @@ LICENSES = {
 }
 
 
-def license_name(value):
+_AND = re.compile(r"\s+AND\s+")
+
+
+def _and_terms(expression: str) -> frozenset[str] | None:
+    """The identifiers of an expression that only joins them with AND; None for any other.
+
+    SPDX's AND is commutative, so these terms name the licence whatever their order.
+    """
+    terms = [term.strip() for term in _AND.split(expression)]
+    for term in terms:
+        if not term or any(char.isspace() or char in "()" for char in term):
+            return None
+    return frozenset(terms)
+
+
+# LICENSES by the set of its AND terms, so a key matches however a deck orders them
+_LICENSES_BY_TERMS = {
+    terms: name for key, name in LICENSES.items() if (terms := _and_terms(key)) is not None
+}
+
+
+def license_name(value: str | None) -> str | None:
     """The name for a licence identifier, or the value itself; None stays None"""
     if value is None:
         return None
-    return LICENSES.get(value.strip(), value)
+    expression = value.strip()
+    if expression in LICENSES:
+        return LICENSES[expression]
+    terms = _and_terms(expression)
+    return _LICENSES_BY_TERMS.get(terms, value) if terms is not None else value
+
+
+def license_as_written(value: str | None) -> str | None:
+    """The licence as written, when it is shown by another name; else None"""
+    return value if value is not None and license_name(value) != value else None

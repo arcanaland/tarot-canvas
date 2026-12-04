@@ -34,7 +34,7 @@ from tarot_canvas.ui.library.esoterica.model import (
     RowKind,
     meta_text,
 )
-from tarot_canvas.ui.strings import LIBRARY, label_for, license_name
+from tarot_canvas.ui.strings import LIBRARY, label_for, license_as_written, license_name
 from tarot_canvas.ui.widgets.pane_text import is_link, link_html, pane_form, pane_text
 
 # ESOTERICA §4.1.4's registry; any other relation heads the work group as no relation does
@@ -430,10 +430,12 @@ class SourceDetailsPane(QWidget):
         joiner = label_for("joiner")
         self._set_row(self.form, self.pattern_label, details.pattern)
         self._set_row(self.form, self.about_label, joiner.join(details.about) or None)
-        shown = license_name(details.license)
-        # The licence as written, when it is shown by another name
-        written = details.license if shown != details.license else ""
-        self._set_row(self.form, self.license_label, shown, tooltip=written)
+        self._set_row(
+            self.form,
+            self.license_label,
+            license_name(details.license),
+            tooltip=license_as_written(details.license) or "",
+        )
         self._set_row(self.form, self.copyright_label, details.copyright)
         self._set_row(self.form, self.file_label, str(details.path) if skipped else None)
 

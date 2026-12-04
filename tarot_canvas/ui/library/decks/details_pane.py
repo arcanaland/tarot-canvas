@@ -18,7 +18,7 @@ from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.catalog.downloads import DeckState
 from tarot_canvas.ui.covers.cache import CoverCache
 from tarot_canvas.ui.covers.ghost import paint_placeholder_well
-from tarot_canvas.ui.strings import LIBRARY, failure_text, license_name
+from tarot_canvas.ui.strings import LIBRARY, failure_text, license_as_written, license_name
 from tarot_canvas.ui.widgets.cover_banner import (
     BANNER_PADDING,
     BANNER_SUBTEXT,
@@ -139,6 +139,7 @@ class DeckDetailsPane(QWidget):
         size = None if details.size is None else QLocale().formattedDataSize(details.size)
         self._set_row(self.size_label, size)
         self._set_row(self.license_label, license_name(details.license))
+        self.license_label.setToolTip(license_as_written(details.license) or "")
         self._set_row(self.version_label, details.version)
         self._set_text(self.attribution_label, details.attribution)
 

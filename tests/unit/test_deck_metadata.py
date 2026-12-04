@@ -245,6 +245,13 @@ def test_the_licence_tooltip_says_what_is_passed_on_and_the_credit():
     assert not licence_tooltip(DeckMetadata(name="N")).endswith("\n")
 
 
+def test_the_licence_tooltip_leads_with_the_licence_as_written_when_it_is_named():
+    named = licence_tooltip(DeckMetadata(name="N", license="CC-PDM-1.0 AND CC0-1.0"))
+    assert named.splitlines()[0] == "CC-PDM-1.0 AND CC0-1.0"
+    unnamed = licence_tooltip(DeckMetadata(name="N", license="Ask me first"))
+    assert "Ask me first" not in unnamed
+
+
 def test_the_rows_follow_the_declared_order():
     fields = {
         "attribution": "Pamela Colman Smith",

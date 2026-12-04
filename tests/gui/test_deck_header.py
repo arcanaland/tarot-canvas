@@ -113,6 +113,21 @@ def test_the_header_draws_title_credits_facts_and_description(header):
         assert line.isVisibleTo(header)
 
 
+def test_a_licence_written_in_any_order_is_named_and_shown_as_written_on_hover(qtbot):
+    written = "CC-PDM-1.0 AND CC0-1.0"
+    widget = shown(qtbot, make_deck(license=written))
+    assert widget.licence_label.text() == "Public Domain"
+    assert widget.licence_label.toolTip().splitlines()[0] == written
+
+    details = form(qtbot, make_deck(license=written))
+    assert field_text(details, "license") == "Public Domain"
+    assert details.labels["license"].toolTip() == written
+
+
+def test_a_licence_shown_as_written_has_no_written_form_to_hover(qtbot):
+    assert not form(qtbot, make_deck(license="Ask me first")).labels["license"].toolTip()
+
+
 def test_each_line_hides_when_the_deck_has_nothing_for_it(qtbot):
     widget = shown(qtbot, make_deck(artist=None, description=None, license=None))
     assert not widget.credits_label.isVisibleTo(widget)
