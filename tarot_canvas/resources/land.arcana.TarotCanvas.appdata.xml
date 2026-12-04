@@ -58,7 +58,7 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="1.10.1" date="2026-12-04" type="development">
+    <release version="1.10.1" date="2026-12-04" type="stable">
       <description>
         <p>
           This version focuses on improvements to esoterica.
