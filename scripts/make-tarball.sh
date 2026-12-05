@@ -22,4 +22,3 @@ git ls-files -z --cached --others --exclude-standard tarot_canvas packaging pypr
   xargs -0 cp --parents -t "${STAGE}/${NAME}"
 
 tar -czf "${OUTDIR}/${NAME}.tar.gz" -C "${STAGE}" "${NAME}"
-(cd "${OUTDIR}" && sha256sum "${NAME}.tar.gz" >"${NAME}.tar.gz.sha256")

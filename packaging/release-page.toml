@@ -1,0 +1,15 @@
+body = """
+$notes
+
+## Download
+
+- Linux: Install from [Flathub](https://flathub.org/apps/land.arcana.TarotCanvas)
+
+$downloads
+
+Full list of changes: $compare_url
+"""
+
+[[download]]
+asset = "tarot-canvas-macos-arm64.dmg"
+row = "- macOS (14 or later): [$name]($url)"

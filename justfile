@@ -185,6 +185,18 @@ release-tag:
 release-push:
   ./scripts/release.sh push
 
+# Print the GitHub release page for VERSION (default: this checkout's), with every download row
+[group('release')]
+release-notes VERSION="":
+  #!/bin/bash
+  set -euo pipefail
+
+  version="{{VERSION}}"
+  [ -n "$version" ] || version="$(uv version --short)"
+  uv run --locked python scripts/release_page.py --title "$version"
+  echo
+  uv run --locked python scripts/release_page.py "$version" --every-download
+
 [group('release')]
 release VERSION="":
   #!/bin/bash

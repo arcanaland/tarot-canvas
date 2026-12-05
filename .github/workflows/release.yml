@@ -1,6 +1,6 @@
 name: Release Package
-permissions:
-  contents: write
+
+# A tag push drafts a release
 
 on:
   push:
@@ -8,46 +8,156 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
-  package:
+  draft:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.name.outputs.tag }}
+      version: ${{ steps.name.outputs.version }}
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Install uv
-      uses: astral-sh/setup-uv@v3
-      with:
-        python-version: '3.13'
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          python-version: '3.13'
 
-    - name: Get version
-      id: get_version
-      run: |
-        VERSION=$(uv version --short)
-        echo "version=$VERSION" >> $GITHUB_OUTPUT
-        echo "Version: $VERSION"
+      - name: Name the release
+        id: name
+        run: |
+          version="$(uv version --short)"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="$GITHUB_REF_NAME"
+            if [ "$tag" != "v$version" ]; then
+              echo "::error::$tag is on a commit whose version is $version"
+              exit 1
+            fi
+          else
+            tag="rehearsal-${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "Release $tag, version $version"
 
-    - name: Create source package
-      # DO NOT RENAME THIS ASSET.
-      # It is part of the Flathub manifest's x-checker-data.
-      run: ./scripts/make-tarball.sh ${{ steps.get_version.outputs.version }} .
+      - name: Create the draft, or reuse it on a re-run
+        env:
+          TAG: ${{ steps.name.outputs.tag }}
+          VERSION: ${{ steps.name.outputs.version }}
+        run: |
+          uv run --locked python scripts/release_page.py "$VERSION" >"$RUNNER_TEMP/notes.md"
+          title="$(uv run --locked python scripts/release_page.py --title "$VERSION")"
 
-    - name: Create Release
-      uses: softprops/action-gh-release@v1
-      if: startsWith(github.ref, 'refs/tags/')
-      with:
-        files: |
-          tarot-canvas-${{ steps.get_version.outputs.version }}.tar.gz
-          tarot-canvas-${{ steps.get_version.outputs.version }}.tar.gz.sha256
-        draft: false
-        prerelease: false
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG is already published"
+              exit 1
+            fi
+            gh release edit "$TAG" --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
 
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: release-package
-        path: |
-          tarot-canvas-${{ steps.get_version.outputs.version }}.tar.gz
-          tarot-canvas-${{ steps.get_version.outputs.version }}.tar.gz.sha256
+  tarball:
+    needs: draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.draft.outputs.tag }}
+      VERSION: ${{ needs.draft.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create source package
+        # DO NOT RENAME THIS ASSET.
+        # It is part of the Flathub manifest's x-checker-data.
+        run: ./scripts/make-tarball.sh "$VERSION" .
+
+      - name: Attach it to the draft
+        run: gh release upload "$TAG" "tarot-canvas-$VERSION.tar.gz" --clobber
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-package
+          path: tarot-canvas-${{ needs.draft.outputs.version }}.tar.gz
+
+  mac:
+    needs: draft
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mac-bundle.yml
+    secrets: inherit
+
+  mac-upload:
+    needs: [draft, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.draft.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-dmg
+          path: mac-dmg
+
+      - name: Attach it to the draft under its version-free name
+        run: |
+          shopt -s nullglob
+          dmgs=(mac-dmg/*.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ]; then
+            echo "::error::expected one .dmg, found ${#dmgs[@]}"
+            exit 1
+          fi
+          cp "${dmgs[0]}" "$RUNNER_TEMP/tarot-canvas-macos-arm64.dmg"
+          gh release upload "$TAG" "$RUNNER_TEMP/tarot-canvas-macos-arm64.dmg" --clobber
+
+  publish:
+    needs: [draft, tarball, mac-upload]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.draft.outputs.tag }}
+      VERSION: ${{ needs.draft.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          python-version: '3.13'
+
+      - name: Write the notes with a row for each attached download
+        run: |
+          names="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          assets=()
+          while read -r name; do
+            if [ -n "$name" ]; then
+              assets+=(--asset "$name")
+            fi
+          done <<<"$names"
+          uv run --locked python scripts/release_page.py "$VERSION" ${assets[@]+"${assets[@]}"} \
+            >"$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+
+      # Only publish on push
+      - name: Publish
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: gh release edit "$TAG" --draft=false --latest

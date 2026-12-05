@@ -2,6 +2,8 @@ name: Mac Bundle
 
 on:
   workflow_dispatch:
+  # The Release workflow's Mac leg
+  workflow_call:
   pull_request:
     paths:
       - "packaging/macos/**"
@@ -67,9 +69,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mac-dmg
-          path: |
-            packaging/macos/dist/*.dmg
-            packaging/macos/dist/*.dmg.sha256
+          path: packaging/macos/dist/*.dmg
+          if-no-files-found: error
 
       - name: Remove the signing keychain
         if: always() && env.SIGNED == 'true'
