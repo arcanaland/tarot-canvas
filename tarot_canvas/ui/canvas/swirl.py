@@ -110,13 +110,22 @@ def surface_format():
     fmt.setDepthBufferSize(0)
     fmt.setStencilBufferSize(0)
     if sys.platform == "darwin":
-        # macOS has no compatibility profile past 2.1; never run
+        # On macOS, the OpenGL compatibility profile for 2.1 doesn't exist for some reason
+        # so we have to grab a newer core profile instead
         fmt.setVersion(3, 3)
         fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
     else:
         fmt.setVersion(2, 1)
         fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CompatibilityProfile)
     return fmt
+
+
+def functions_version(core: bool) -> tuple[int, int, QSurfaceFormat.OpenGLContextProfile]:
+    """The context profile for OpenGL based on Linux/Mac split"""
+    if core:
+        return 4, 1, QSurfaceFormat.OpenGLContextProfile.CoreProfile
+
+    return 2, 0, QSurfaceFormat.OpenGLContextProfile.NoProfile
 
 
 class SwirlField:
@@ -158,11 +167,13 @@ class SwirlField:
         try:
             fmt = self.context.format()
             core = fmt.profile() == QSurfaceFormat.OpenGLContextProfile.CoreProfile
+            major, minor, profile_kind = functions_version(core)
             profile = QOpenGLVersionProfile()
-            profile.setVersion(2, 0)
+            profile.setVersion(major, minor)
+            profile.setProfile(profile_kind)
             self.gl = QOpenGLVersionFunctionsFactory.get(profile, self.context)
             if self.gl is None:
-                raise RuntimeError("no OpenGL 2.0 functions")
+                raise RuntimeError(f"no OpenGL {major}.{minor} functions")
             self.renderer = self.gl.glGetString(0x1F01)
             vertex_header, fragment_header = CORE_HEADER if core else LEGACY_HEADER
 
@@ -364,20 +375,20 @@ class Governor:
         self._faster_for = 0.0
         self._still_for = 0.0
 
-    def measured(self, ms):
+    def measured(self, ms: float) -> None:
         self.cost = ms if self.cost is None else self.cost + COST_WEIGHT * (ms - self.cost)
         wanted = stride_for(self.cost, self.base)
         if _slower(wanted, self.stride):
-            self.stride = wanted
+            self._set_stride(wanted)
             self._faster_for = 0.0
 
-    def tick(self, dt):
+    def tick(self, dt: float) -> bool:
         """True when a still ground should render one probe frame."""
         wanted = stride_for(self.cost, self.base) if self.cost is not None else self.base
         if _slower(self.stride, wanted):
             self._faster_for += dt
             if self._faster_for >= RECOVER_S:
-                self.stride = wanted
+                self._set_stride(wanted)
                 self._faster_for = 0.0
         else:
             self._faster_for = 0.0
@@ -389,6 +400,24 @@ class Governor:
             self._still_for = 0.0
             return True
         return False
+
+    def _set_stride(self, stride: int | None) -> None:
+        """Set a new stride and log if changed"""
+        if stride == self.stride:
+            return
+
+        log.debug(
+            "swirl render stride: %s -> %s (%.1f ms repaint time)",
+            _describe_stride(stride),
+            _describe_stride(self.stride),
+            self.cost,
+        )
+
+        self.stride = stride
+
+
+def _describe_stride(stride: int | None) -> str:
+    return "still" if stride is None else f"every {stride} ticks"
 
 
 def _slower(a, b):

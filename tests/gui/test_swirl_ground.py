@@ -1,6 +1,6 @@
 import pytest
 from PyQt6.QtCore import QSize
-from PyQt6.QtGui import QRadialGradient
+from PyQt6.QtGui import QRadialGradient, QSurfaceFormat
 
 from tarot_canvas.settings import BACKGROUND_STYLE_KEY, get_settings
 from tarot_canvas.ui.canvas import swirl
@@ -159,6 +159,17 @@ def test_the_governor_slows_at_once_and_speeds_up_after_a_while():
     for _ in range(int(swirl.RECOVER_S / 0.016) + 1):
         governor.tick(0.016)
     assert governor.stride == 2
+
+
+def test_a_core_context_asks_for_functions_qt_hands_out_on_core():
+    # Qt gives no 2.x set on a core context, and core is all the Mac has
+    core = QSurfaceFormat.OpenGLContextProfile.CoreProfile
+    assert swirl.functions_version(True) == (4, 1, core)
+
+
+def test_a_compatibility_context_keeps_asking_for_gl_2():
+    no_profile = QSurfaceFormat.OpenGLContextProfile.NoProfile
+    assert swirl.functions_version(False) == (2, 0, no_profile)
 
 
 def test_a_camera_move_while_animating_waits_for_the_tick(monkeypatch):
