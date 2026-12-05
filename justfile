@@ -4,6 +4,7 @@ default:
 
 mod flatpak 'packaging/mod.just'
 mod bench 'bench/mod.just'
+mod mac 'packaging/macos/mod.just'
 
 # Build+install+run in the flatpak
 [group('dev')]
