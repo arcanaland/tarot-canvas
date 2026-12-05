@@ -1,12 +1,17 @@
 """Our app's stored TOML files in ~/.local/share/tarot-canvas"""
 
+import logging
+import os
 import time
 import tomllib
+from functools import lru_cache
 from pathlib import Path
 
 import tomli_w
 
 from tarot_canvas.utils.files import write_atomic
+
+log = logging.getLogger(__name__)
 
 APP_TABLE = "land.arcana.tarotcanvas"
 MAX_NUMBER = 1e9
@@ -49,6 +54,38 @@ def load_table(file):
     if too_deep:
         raise ValueError("nested too deeply")
     return table
+
+
+def _stamp(file: str | os.PathLike[str]) -> tuple[int, int, int] | None:
+    try:
+        status = os.stat(file)
+    except OSError:
+        return None
+    return status.st_ino, status.st_mtime_ns, status.st_size
+
+
+# keyed by the file's stat, so a write or a hand-edit is a miss; room for several files' tables
+@lru_cache(maxsize=8)
+def _parsed(file: str, stamp: tuple[int, int, int]) -> dict[str, object] | None:
+    try:
+        return load_table(file)
+    except (OSError, ValueError) as error:
+        log.warning("Reading nothing from unreadable %s: %s", file, error)
+        return None
+
+
+def load_cached(file: str | os.PathLike[str]) -> dict[str, object] | None:
+    """The TOML files table. It is parsed once per change to the file.
+    Callers share the table and must not mutate it."""
+    stamp = _stamp(file)
+    if stamp is None:
+        return {}
+    return _parsed(os.fspath(file), stamp)
+
+
+def forget_cached() -> None:
+    """Make the next load_cached read from disk"""
+    _parsed.cache_clear()
 
 
 def number(table, key, default=0.0):

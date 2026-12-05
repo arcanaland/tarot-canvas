@@ -14,6 +14,7 @@ from PyQt6.QtCore import QObject, QUrl, pyqtSignal
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from tarot_canvas._version import __version__
+from tarot_canvas.models import deck_installs
 from tarot_canvas.models.catalog import (
     INDEX_TTL,
     INDEX_URL,
@@ -22,6 +23,7 @@ from tarot_canvas.models.catalog import (
     index_action,
     read_index,
 )
+from tarot_canvas.models.deck_types import Deck
 from tarot_canvas.settings import (
     SHOW_AVAILABLE_DECKS_DEFAULT,
     SHOW_AVAILABLE_DECKS_KEY,
@@ -163,6 +165,7 @@ class DeckCatalog(QObject):
                 entries = read_index(data) or []
         self._meta = meta
         self._entries = entries
+        self._adopt()
         if entries:
             self.entries_changed.emit()
 
@@ -193,11 +196,17 @@ class DeckCatalog(QObject):
         entries = read_index(body)
         if (entries or []) != self._entries:
             self._entries = entries or []
+            self._adopt()
             if self.is_enabled():
                 self.entries_changed.emit()
         self._fetch_missing_covers()
         if entries is not None:
             self._collect_covers()
+
+    def _adopt(self) -> None:
+        """Record the decks installed before installs were recorded, which the index vouches for"""
+        if self._entries:
+            deck_installs.adopt(self._entries, _installed_decks())
 
     def _write_meta(self):
         data = json.dumps(self._meta.to_dict(), indent=2).encode()
@@ -272,6 +281,13 @@ def _overrides():
         else:
             ttl = timedelta(seconds=seconds)
     return url, ttl
+
+
+def _installed_decks() -> tuple[Deck, ...]:
+    # Importing the library scans the disk, and importing this module must not
+    from tarot_canvas.models.deck_library import deck_library
+
+    return deck_library.decks()
 
 
 def _read_meta(path):

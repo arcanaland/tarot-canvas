@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tarot_canvas.models import deck_installs
 from tarot_canvas.models import deck_library as deck_library_module
 from tarot_canvas.models import library_curation as curation
 from tarot_canvas.models.deck_events import deck_events
@@ -359,6 +360,19 @@ def test_forgetting_the_last_handmade_deck_empties_the_table(curation_file, tmp_
     curation.forget_deck(tmp_path / "mine")
 
     assert stored(curation_file) == {}
+
+
+def test_forgetting_a_removed_deck_drops_its_install_record(decks_root):
+    deck_installs.record("cbd-marseille", "land.arcana/deck/cbd-marseille", "1.0", "ab" * 32)
+    reused = SimpleNamespace(
+        metadata=SimpleNamespace(identifier="land.arcana/deck/cbd-marseille"),
+        root_path=str(decks_root / "cbd-marseille"),
+    )
+    assert deck_installs.installed(reused) is not None
+
+    curation.forget_deck(decks_root / "cbd-marseille")
+
+    assert deck_installs.installed(reused) is None
 
 
 # -- decks pinned and hidden --------------------------------------------------------------
