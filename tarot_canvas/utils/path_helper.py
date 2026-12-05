@@ -1,9 +1,3 @@
-"""Where each build keeps its data, cache and settings, and the shared roots it reads.
-
-On the Mac the Flatpak's layout is copied under ~/Library, with the bundle identifier
-playing the Flatpak app ID; everywhere else the XDG directories are used as-is.
-"""
-
 import os
 import sys
 from importlib.resources import files
@@ -28,11 +22,7 @@ def _is_frozen() -> bool:
 
 
 def app_id() -> str:
-    """The Mac build's identifier: a frozen bundle's own, or the Devel one.
-
-    Outside a frozen app the main bundle is Python's (org.python.python under a
-    framework build), so its identifier is not ours.
-    """
+    """The macOS build ID"""
     if not _is_frozen():
         return DEVEL_APP_ID
 
@@ -48,18 +38,21 @@ def _mac_library() -> Path:
 def _under(base_path: Path, app_specific_path: str | None) -> Path:
     if app_specific_path:
         return base_path / app_specific_path
+
     return base_path
 
 
 def get_data_directory(app_specific_path: str | None = None) -> Path:
     if _platform() == "darwin":
         return _under(_mac_library() / "Application Support" / app_id(), app_specific_path)
+
     return _under(xdg_data_home(), app_specific_path)
 
 
 def get_cache_directory(app_specific_path: str | None = None) -> Path:
     if _platform() == "darwin":
         return _under(_mac_library() / "Caches" / app_id(), app_specific_path)
+
     return _under(xdg_cache_home(), app_specific_path)
 
 
@@ -77,16 +70,12 @@ def _external_decks_path() -> Path:
 def _external_esoterica_path() -> Path:
     if _platform() == "darwin":
         return _mac_library() / "Application Support" / "tarot" / "esoterica"
+
     return EXTERNAL_ESOTERICA_PATH
 
 
 def get_decks_directory() -> list[Path]:
-    """
-    Returns all valid locations for tarot decks.
-
-    The primary location is per-build (see get_data_directory). Under Flatpak and on
-    the Mac the shared external library is appended as a secondary, read-only location.
-    """
+    """Where decks are stored"""
     paths = [get_data_directory("tarot/decks")]
 
     if _is_partitioned():
@@ -101,12 +90,7 @@ def get_staging_directory():
 
 
 def get_esoterica_directories() -> list[Path]:
-    """
-    Returns all valid locations for esoterica sources, most specific first.
-
-    The first is per-build and the only one ever written. Under Flatpak and on the Mac
-    the shared external library follows it. The last ships with the app and is read-only.
-    """
+    """Where esoterica is stored"""
     paths = [get_data_directory("tarot/esoterica")]
 
     if _is_partitioned():
