@@ -1,4 +1,4 @@
-"""Our app's stored TOML files in ~/.local/share/tarot-canvas"""
+"""Our app's stored TOML files, under the data directory's tarot-canvas folder"""
 
 import time
 import tomllib

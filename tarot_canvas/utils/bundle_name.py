@@ -1,5 +1,6 @@
 import ctypes
 import ctypes.util
+import functools
 import sys
 
 _ID = ctypes.c_void_p
@@ -53,14 +54,25 @@ def set_bundle_name(name, platform=sys.platform):
     )
 
 
-def bundle_name():
-    """macOS: the main bundle's CFBundleName or None."""
+def _info_string(key: str) -> str | None:
+    """macOS: the main bundle's Info.plist string under key, or None."""
     objc = _objc()
     info = _info_dictionary(objc)
     value = _send(objc, _ID, _ID)(
-        info, objc.sel_registerName(b"objectForKey:"), _nsstring(objc, "CFBundleName")
+        info, objc.sel_registerName(b"objectForKey:"), _nsstring(objc, key)
     )
     if not value:
         return None
     utf8 = _send(objc, ctypes.c_char_p)(value, objc.sel_registerName(b"UTF8String"))
     return utf8.decode()
+
+
+def bundle_name() -> str | None:
+    """macOS: the main bundle's CFBundleName or None."""
+    return _info_string("CFBundleName")
+
+
+@functools.cache
+def bundle_identifier() -> str | None:
+    """macOS: the main bundle's CFBundleIdentifier or None. It can't change while running."""
+    return _info_string("CFBundleIdentifier")

@@ -5,6 +5,7 @@ from PyQt6.QtCore import QSettings
 
 from tarot_canvas.models.esoterica_events import esoterica_events
 from tarot_canvas.models.welcome_events import welcome_events
+from tarot_canvas.utils import path_helper
 
 SETTINGS_ORGANIZATION = "ArcanaLand"
 SETTINGS_APPLICATION = "TarotCanvas"
@@ -108,7 +109,11 @@ def get_background_positioning(settings=None, key=BACKGROUND_POSITIONING_KEY):
     return BACKGROUND_POSITIONING_DEFAULT
 
 
-def get_settings():
+def get_settings() -> QSettings:
+    """The app's settings: the native store, but on the Mac an INI file in the build's own root"""
+    if path_helper._platform() == "darwin":
+        path = path_helper.get_data_directory("tarot-canvas/settings.ini")
+        return QSettings(str(path), QSettings.Format.IniFormat)
     return QSettings(SETTINGS_ORGANIZATION, SETTINGS_APPLICATION)
 
 
