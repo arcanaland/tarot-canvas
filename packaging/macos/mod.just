@@ -23,7 +23,6 @@ bundle:
 
   if [ "$(uname)" = Darwin ]; then
     app=(dist/*.app)
-    # With MAC_SIGN_IDENTITY set, PyInstaller has already signed everything with it
     if [ -z "${MAC_SIGN_IDENTITY:-}" ]; then
       codesign --force --deep --sign - "${app[0]}"
     fi
