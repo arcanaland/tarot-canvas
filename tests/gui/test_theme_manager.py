@@ -73,6 +73,8 @@ class FakeApp:
         self.stylesheet = None
         self.properties = {}
         self.hints = FakeHints()
+        self.body = object()  # the body font, as a token
+        self.class_fonts = {}
 
     def setProperty(self, name, value):
         self.properties[name] = value
@@ -94,6 +96,12 @@ class FakeApp:
 
     def styleHints(self):
         return self.hints
+
+    def font(self):
+        return self.body
+
+    def setFont(self, font, class_name):
+        self.class_fonts[class_name] = font
 
 
 @pytest.fixture
@@ -139,6 +147,14 @@ def test_macos_draws_fusion_under_every_theme(app, theme, flatpak):
 
     assert app.styles == ["BreezeFusion"]
     assert app.stylesheet == ""  # any app stylesheet stops fonts reaching child labels
+
+
+@pytest.mark.parametrize("theme", list(ThemeType))
+def test_macos_draws_every_class_at_the_body_size(app, theme):
+    apply(theme, "darwin")
+
+    assert set(app.class_fonts) == set(theme_manager.MAC_SHRUNK_CLASSES)
+    assert all(font is app.body for font in app.class_fonts.values())
 
 
 @pytest.mark.parametrize(

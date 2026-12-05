@@ -17,6 +17,17 @@ SCHEME_PATH_PROPERTY = "KDE_COLOR_SCHEME_PATH"
 
 ICON_THEMES = str(files("tarot_canvas.resources").joinpath("icons"))
 
+# Classes macOS gives a font smaller than the body's (tool buttons 10 pt, list views 12 pt
+# against 13). Breeze draws them all at the body's size.
+MAC_SHRUNK_CLASSES = (
+    "QToolButton",
+    "QListView",
+    "QComboLineEdit",
+    "QHeaderView",
+    "QTipLabel",
+    "QDockWidgetTitle",
+)
+
 
 class ThemeType(Enum):
     SYSTEM = "system"  # Use the system's default style
@@ -135,6 +146,7 @@ class ThemeManager(QObject):
             hints.unsetColorScheme()
         log.info("Applying %s theme with the Fusion style", theme.value)
 
+        _body_font_everywhere(app)
         self._use_bundled_icons(hints)
 
     def _use_bundled_icons(self, hints):
@@ -183,3 +195,10 @@ class ThemeManager(QObject):
 
     def _renew_style(self, app):
         app.setStyle(self._startup_style or app.style().name())
+
+
+def _body_font_everywhere(app: QApplication) -> None:
+    """Draw the classes macOS shrinks at the body's size, as Breeze does"""
+    body = app.font()
+    for class_name in MAC_SHRUNK_CLASSES:
+        app.setFont(body, class_name)
