@@ -4,12 +4,14 @@ import pytest
 from PyQt6.QtCore import QMargins, QRect, QSize, Qt
 from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPalette
 from PyQt6.QtWidgets import (
+    QMenu,
     QScrollBar,
     QStyle,
     QStyleFactory,
     QStyleOption,
     QStyleOptionSlider,
     QStyleOptionViewItem,
+    QToolButton,
 )
 
 from tarot_canvas.ui.style import fusion_style
@@ -182,3 +184,27 @@ def test_a_selection_is_part_way_from_base_to_highlight() -> None:
         round(200 * mix),
         round(250 * mix),
     )
+
+
+@pytest.mark.parametrize(
+    "mode, widened",
+    [
+        (QToolButton.ToolButtonPopupMode.InstantPopup, True),
+        (QToolButton.ToolButtonPopupMode.MenuButtonPopup, False),
+    ],
+)
+def test_a_menu_button_makes_room_for_its_chevron(
+    qtbot, style: QStyle, mode: QToolButton.ToolButtonPopupMode, widened: bool
+) -> None:
+    def width(with_style: QStyle) -> int:
+        button = QToolButton()
+        qtbot.addWidget(button)
+        button.setStyle(with_style)
+        button.setText("Rider-Waite-Smith Tarot")
+        button.setMenu(QMenu(button))
+        button.setPopupMode(mode)
+        return button.sizeHint().width()
+
+    extra = width(style) - width(QStyleFactory.create("Fusion"))
+
+    assert extra == (fusion_style.INDICATOR_WIDTH if widened else 0)
