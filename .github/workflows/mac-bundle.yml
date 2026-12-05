@@ -13,9 +13,44 @@ permissions:
 jobs:
   dmg:
     runs-on: macos-latest
+    env:
+      # Without the secrets (a fork's pull request) the app is signed ad hoc
+      SIGNED: ${{ secrets.MAC_CERT_P12 != '' }}
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Import the Developer ID identity and the notary key
+        if: env.SIGNED == 'true'
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          MAC_NOTARY_KEY_P8: ${{ secrets.MAC_NOTARY_KEY_P8 }}
+          MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          MAC_NOTARY_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$MAC_CERT_P12" | base64 --decode >"$RUNNER_TEMP/identity.p12"
+          security import "$RUNNER_TEMP/identity.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/identity.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)"
+          [ -n "$identity" ] || { echo "no Developer ID Application identity in the certificate" >&2; exit 1; }
+
+          echo "$MAC_NOTARY_KEY_P8" >"$RUNNER_TEMP/notary.p8"
+          {
+            echo "MAC_SIGN_IDENTITY=$identity"
+            echo "MAC_NOTARY_KEY=$RUNNER_TEMP/notary.p8"
+            echo "MAC_NOTARY_KEY_ID=$MAC_NOTARY_KEY_ID"
+            echo "MAC_NOTARY_ISSUER=$MAC_NOTARY_ISSUER"
+          } >>"$GITHUB_ENV"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3
@@ -35,3 +70,9 @@ jobs:
           path: |
             packaging/macos/dist/*.dmg
             packaging/macos/dist/*.dmg.sha256
+
+      - name: Remove the signing keychain
+        if: always() && env.SIGNED == 'true'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/notary.p8"

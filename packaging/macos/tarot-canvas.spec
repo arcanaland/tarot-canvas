@@ -2,6 +2,7 @@
 #
 # PyInstaller spec for the macOS app.
 
+import os
 import sys
 from pathlib import Path
 
@@ -31,8 +32,7 @@ exe = EXE(  # noqa: F821
     name=name if mac else "tarot-canvas",
     console=False,
     argv_emulation=False,
-    # Ad hoc signing: the bundle is signed as a whole by the recipe afterwards
-    codesign_identity=None,
+    codesign_identity=os.environ.get("MAC_SIGN_IDENTITY") or None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="tarot-canvas")  # noqa: F821
 

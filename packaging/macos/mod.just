@@ -23,8 +23,9 @@ bundle:
 
   if [ "$(uname)" = Darwin ]; then
     app=(dist/*.app)
-    # Ad hoc
-    codesign --force --deep --sign - "${app[0]}"
+    if [ -z "${MAC_SIGN_IDENTITY:-}" ]; then
+      codesign --force --deep --sign - "${app[0]}"
+    fi
     codesign --verify --deep --strict --verbose=2 "${app[0]}"
   fi
 
@@ -60,6 +61,35 @@ dmg: bundle check
   ln -s /Applications "$stage/Applications"
 
   hdiutil create -volname "$(basename "${app[0]}" .app)" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "{{dmg}}"
+
+  if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
+    codesign --sign "$MAC_SIGN_IDENTITY" --timestamp "{{dmg}}"
+
+    # Notarize with a keychain profile here, or with an App Store Connect API key in CI
+    if [ -n "${MAC_NOTARY_PROFILE:-}" ]; then
+      auth=(--keychain-profile "$MAC_NOTARY_PROFILE")
+    elif [ -n "${MAC_NOTARY_KEY:-}" ]; then
+      auth=(--key "$MAC_NOTARY_KEY" --key-id "$MAC_NOTARY_KEY_ID" --issuer "$MAC_NOTARY_ISSUER")
+    else
+      echo "signed but not notarized: set MAC_NOTARY_PROFILE or MAC_NOTARY_KEY" >&2
+      exit 1
+    fi
+    xcrun notarytool submit "{{dmg}}" "${auth[@]}" --wait --timeout 30m --output-format json \
+      | tee build/notary.json || true
+    if ! grep -q '"status" *: *"Accepted"' build/notary.json; then
+      id=$(sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p' build/notary.json)
+      if grep -q '"status" *: *"Invalid"' build/notary.json; then
+        xcrun notarytool log "$id" "${auth[@]}" >&2
+      elif [ -n "$id" ]; then
+        # Apple is still working on it: the signed image is unchanged, so don't rebuild it
+        echo "still in progress: xcrun notarytool wait $id ..., then xcrun stapler staple {{dmg}}" >&2
+      fi
+      exit 1
+    fi
+    # The ticket goes in the image, so Gatekeeper needn't ask Apple at first launch
+    xcrun stapler staple "{{dmg}}"
+    spctl --assess --type open --context context:primary-signature --verbose=2 "{{dmg}}"
+  fi
 
   (cd dist && shasum -a 256 "$(basename "{{dmg}}")" >"$(basename "{{dmg}}").sha256")
   echo "{{dmg}}"
