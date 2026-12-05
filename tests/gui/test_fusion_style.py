@@ -1,16 +1,21 @@
-"""The Mac's widget style: Fusion with Breeze's scrollbars and tab close cross."""
+"""The Mac's widget style: Fusion with Breeze's scrollbars, push buttons, document-mode tabs and close cross."""
 
 import pytest
 from PyQt6.QtCore import QMargins, QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPalette
+from PyQt6.QtGui import QColor, QImage, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QMenu,
+    QPushButton,
     QScrollBar,
     QStyle,
     QStyleFactory,
     QStyleOption,
+    QStyleOptionButton,
     QStyleOptionSlider,
+    QStyleOptionTab,
+    QStyleOptionTabBarBase,
     QStyleOptionViewItem,
+    QTabBar,
     QToolButton,
 )
 
@@ -18,10 +23,8 @@ from tarot_canvas.ui.style import fusion_style
 from tarot_canvas.ui.style.fusion_style import (
     HANDLE_MIN,
     SCROLLBAR_EXTENT,
-    TAB_CLOSE_ICON,
     breeze_fusion,
 )
-from tarot_canvas.ui.style.theme_manager import ICON_THEMES
 
 SC = QStyle.SubControl
 CC = QStyle.ComplexControl
@@ -112,37 +115,120 @@ def opaque(image):
     )
 
 
-@pytest.fixture
-def bundled_icons(qapp):
-    paths, name = QIcon.themeSearchPaths(), QIcon.themeName()
-    QIcon.setThemeSearchPaths([ICON_THEMES])
-    QIcon.setThemeName("breeze")
-    yield
-    QIcon.setThemeSearchPaths(paths)
-    QIcon.setThemeName(name)
+DARK = QPalette(QColor(32, 35, 38))
+DARK.setColor(QPalette.ColorRole.WindowText, QColor(252, 252, 252))
+DARK.setColor(QPalette.ColorRole.Highlight, QColor(61, 174, 233))
 
 
-def test_the_tab_close_cross_is_bundled(bundled_icons):
-    assert not QIcon.fromTheme(TAB_CLOSE_ICON).isNull()
-
-
-@pytest.mark.parametrize("hovered", [False, True])
-def test_the_tab_close_button_draws_the_cross(style, bundled_icons, hovered):
-    def draw(painter, rect):
+def close_button(style: QStyle, state: QStyle.StateFlag) -> QImage:
+    def draw(painter: QPainter, rect: QRect) -> None:
         option = QStyleOption()
         option.rect = rect
-        option.palette = QPalette(QColor("white"))
-        option.state = QStyle.StateFlag.State_Enabled
-        if hovered:
-            option.state |= QStyle.StateFlag.State_MouseOver
+        option.palette = DARK
+        option.state = state
         style.drawPrimitive(QStyle.PrimitiveElement.PE_IndicatorTabClose, option, painter)
 
-    image = painted(draw)
+    return painted(draw, side=fusion_style.CLOSE_SIZE)
 
-    assert opaque(image)
-    # Hover fills the button's rounded rect behind the cross; at rest only the cross is drawn
-    corner_inside_radius = image.pixelColor(12, 1).alpha()
-    assert bool(corner_inside_radius) == hovered
+
+def test_the_tab_close_cross_is_small_and_half_way_to_the_window(style: QStyle) -> None:
+    image = close_button(style, QStyle.StateFlag.State_Enabled)
+
+    inked = [
+        (x, y)
+        for x in range(image.width())
+        for y in range(image.height())
+        if image.pixelColor(x, y).alpha() > 64  # past the antialiased fringe
+    ]
+    xs, ys = [x for x, _ in inked], [y for _, y in inked]
+    # Breeze's arms run 5..13 of 18; the cross fills about half the button
+    assert max(xs) - min(xs) <= fusion_style.CLOSE_SIZE // 2 + 1
+    assert max(ys) - min(ys) <= fusion_style.CLOSE_SIZE // 2 + 1
+    centre = image.pixelColor(fusion_style.CLOSE_SIZE // 2, fusion_style.CLOSE_SIZE // 2)
+    assert centre.red() < 200  # grey, not the label's near-white
+
+
+def test_a_hovered_tab_close_is_a_red_disc_with_the_cross_cut_out(style: QStyle) -> None:
+    state = QStyle.StateFlag.State_Enabled | QStyle.StateFlag.State_Raised
+    image = close_button(style, state)
+
+    middle = fusion_style.CLOSE_SIZE // 2
+    rim = image.pixelColor(middle, 1)
+    assert rim.alpha() and rim.red() > rim.green()
+    assert image.pixelColor(middle, middle).alpha() < 128  # the cross shows the tab through it
+
+
+def tab_option(
+    shape: QTabBar.Shape = QTabBar.Shape.RoundedNorth, selected: bool = False
+) -> QStyleOptionTab:
+    option = QStyleOptionTab()
+    option.rect = QRect(0, 0, 60, 30)
+    option.palette = DARK
+    option.shape = shape
+    option.documentMode = True
+    option.position = QStyleOptionTab.TabPosition.Middle
+    option.state = QStyle.StateFlag.State_Enabled
+    if selected:
+        option.state |= QStyle.StateFlag.State_Selected
+    return option
+
+
+def tab_image(style: QStyle, option: QStyleOptionTab) -> QImage:
+    image = QImage(option.rect.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    style.drawControl(QStyle.ControlElement.CE_TabBarTabShape, option, painter)
+    painter.end()
+    return image
+
+
+def test_an_unselected_tab_is_darker_than_the_window(style: QStyle) -> None:
+    image = tab_image(style, tab_option())
+
+    fill = image.pixelColor(30, 15)
+    assert (
+        fill.rgb()
+        == DARK.color(QPalette.ColorRole.Window).darker(fusion_style.TAB_UNSELECTED_DARKER).rgb()
+    )
+
+
+@pytest.mark.parametrize(
+    "shape, outer, open_edge",
+    [
+        (QTabBar.Shape.RoundedNorth, (30, 1), (30, 29)),
+        (QTabBar.Shape.RoundedSouth, (30, 28), (30, 0)),
+        (QTabBar.Shape.RoundedWest, (1, 15), (59, 15)),
+        (QTabBar.Shape.RoundedEast, (58, 15), (0, 15)),
+    ],
+)
+def test_a_selected_tab_is_highlit_outside_and_opens_into_the_page(
+    style: QStyle, shape: QTabBar.Shape, outer: tuple[int, int], open_edge: tuple[int, int]
+) -> None:
+    image = tab_image(style, tab_option(shape, selected=True))
+
+    assert image.pixelColor(*outer).rgb() == DARK.color(QPalette.ColorRole.Highlight).rgb()
+    # The page's edge is the window itself: no outline between tab and page
+    assert image.pixelColor(*open_edge).rgb() == DARK.color(QPalette.ColorRole.Window).rgb()
+
+
+def test_a_document_mode_row_has_no_base_line(style: QStyle) -> None:
+    option = QStyleOptionTabBarBase()
+    option.rect = QRect(0, 0, 60, 4)
+    option.palette = DARK
+    option.documentMode = True
+    image = QImage(60, 4, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    style.drawPrimitive(QStyle.PrimitiveElement.PE_FrameTabBarBase, option, painter)
+    painter.end()
+
+    assert not opaque(image)
+
+
+def test_the_selected_tabs_label_stays_put(style: QStyle) -> None:
+    PM = QStyle.PixelMetric
+    assert style.pixelMetric(PM.PM_TabBarTabShiftVertical) == 0
+    assert style.pixelMetric(PM.PM_TabBarTabShiftHorizontal) == 0
 
 
 def test_the_handle_darkens_on_hover():
@@ -208,3 +294,56 @@ def test_a_menu_button_makes_room_for_its_chevron(
     extra = width(style) - width(QStyleFactory.create("Fusion"))
 
     assert extra == (fusion_style.INDICATOR_WIDTH if widened else 0)
+
+
+def test_a_push_button_is_breezes_height_and_minimum_width(qtbot, style: QStyle) -> None:
+    button = QPushButton("OK")
+    qtbot.addWidget(button)
+    button.setStyle(style)
+    line = button.fontMetrics().height()
+    frame = 2 * (fusion_style.BUTTON_MARGIN + fusion_style.BUTTON_FRAME)
+
+    hint = button.sizeHint()
+
+    assert hint.height() == line + frame
+    assert hint.width() == fusion_style.BUTTON_MIN_WIDTH + 2 * fusion_style.BUTTON_FRAME
+
+
+def button_option(state: QStyle.StateFlag) -> QStyleOptionButton:
+    option = QStyleOptionButton()
+    option.palette = DARK
+    option.state = QStyle.StateFlag.State_Enabled | state
+    return option
+
+
+def test_a_button_at_rest_is_its_fill_in_a_faint_outline() -> None:
+    fill, outline = fusion_style.button_colours(button_option(QStyle.StateFlag.State_None))
+
+    assert fill.rgb() == DARK.color(QPalette.ColorRole.Button).rgb()
+    assert outline.rgb() not in (fill.rgb(), DARK.color(QPalette.ColorRole.Highlight).rgb())
+
+
+@pytest.mark.parametrize("state", [QStyle.StateFlag.State_MouseOver, QStyle.StateFlag.State_Sunken])
+def test_a_hovered_or_pressed_button_is_outlined_in_highlight(state: QStyle.StateFlag) -> None:
+    _, outline = fusion_style.button_colours(button_option(state))
+
+    assert outline.rgb() == DARK.color(QPalette.ColorRole.Highlight).rgb()
+
+
+def test_a_menu_button_draws_a_chevron_beside_its_label(qtbot, style: QStyle) -> None:
+    def chevron_column(with_menu: bool) -> list[int]:
+        button = QPushButton("New Reading")
+        qtbot.addWidget(button)
+        button.setStyle(style)
+        button.setPalette(DARK)
+        if with_menu:
+            button.setMenu(QMenu(button))
+        button.setFixedSize(200, 32)
+        image = button.grab().toImage()
+        scale = image.devicePixelRatio()
+        # The chevron's middle, clear of the centred label
+        inner_right = 200 - fusion_style.BUTTON_FRAME - fusion_style.BUTTON_MARGIN
+        x = round((inner_right - fusion_style.INDICATOR_WIDTH / 2) * scale)
+        return [image.pixelColor(x, y).rgb() for y in range(image.height())]
+
+    assert chevron_column(with_menu=True) != chevron_column(with_menu=False)
