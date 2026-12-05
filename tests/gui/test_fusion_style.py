@@ -1,9 +1,16 @@
 """The Mac's widget style: Fusion with Breeze's scrollbars and tab close cross."""
 
 import pytest
-from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtCore import QMargins, QRect, QSize, Qt
 from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPalette
-from PyQt6.QtWidgets import QScrollBar, QStyle, QStyleOption, QStyleOptionSlider
+from PyQt6.QtWidgets import (
+    QScrollBar,
+    QStyle,
+    QStyleFactory,
+    QStyleOption,
+    QStyleOptionSlider,
+    QStyleOptionViewItem,
+)
 
 from tarot_canvas.ui.style import fusion_style
 from tarot_canvas.ui.style.fusion_style import (
@@ -143,3 +150,35 @@ def test_the_handle_darkens_on_hover():
 
     assert rest.rgb() == hover.rgb() == palette.color(QPalette.ColorRole.WindowText).rgb()
     assert hover.alphaF() > rest.alphaF()
+
+
+def test_a_list_view_draws_small_icons_as_breeze_does(style: QStyle) -> None:
+    PM = QStyle.PixelMetric
+    assert style.pixelMetric(PM.PM_ListViewIconSize) == style.pixelMetric(PM.PM_SmallIconSize)
+
+
+def test_an_item_view_row_is_padded_on_every_side(style: QStyle) -> None:
+    fusion = QStyleFactory.create("Fusion")
+    option = QStyleOptionViewItem()
+    contents = QSize(100, 16)
+    bare = fusion.sizeFromContents(QStyle.ContentsType.CT_ItemViewItem, option, contents)
+
+    padded = style.sizeFromContents(QStyle.ContentsType.CT_ItemViewItem, option, contents)
+
+    assert padded == bare.grownBy(QMargins(*[fusion_style.ITEM_MARGIN] * 4))
+
+
+def test_a_selection_is_part_way_from_base_to_highlight() -> None:
+    palette = QPalette()
+    group = QPalette.ColorGroup.Active
+    palette.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0))
+    palette.setColor(group, QPalette.ColorRole.Highlight, QColor(100, 200, 250))
+
+    colour = fusion_style.selection_colour(palette, group)
+
+    mix = fusion_style.SELECTION_MIX
+    assert (colour.red(), colour.green(), colour.blue()) == (
+        round(100 * mix),
+        round(200 * mix),
+        round(250 * mix),
+    )

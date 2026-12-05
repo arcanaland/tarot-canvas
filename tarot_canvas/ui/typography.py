@@ -37,8 +37,11 @@ HEADING_SCALES = {
     Role.HEADING_4: 1.10,
 }
 
-# Small text where the platform reports no smaller font than the body
+# Small text where the platform reports no smaller font than the body, or one too small
 SMALL_FALLBACK_SCALE = 0.85
+# The smallest small text, against the body. Plasma's is 8 pt to 10; macOS's 9 pt to 13
+# is its mini size, for controls, and its small size is 11.
+SMALL_MIN_SCALE = 0.75
 
 PROPERTY = "typography"
 
@@ -63,9 +66,10 @@ def _sized_like(font, base):
     return font
 
 
-def _small(body):
+def _small(body: QFont) -> QFont:
     small = QFontDatabase.systemFont(QFontDatabase.SystemFont.SmallestReadableFont)
-    if QFontInfo(small).pointSizeF() < QFontInfo(body).pointSizeF():
+    ratio = QFontInfo(small).pointSizeF() / QFontInfo(body).pointSizeF()
+    if SMALL_MIN_SCALE <= ratio < 1:
         return small
     return scaled(body, SMALL_FALLBACK_SCALE)
 

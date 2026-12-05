@@ -1,13 +1,23 @@
 """Fusion style to mimic Breeze for Mac and Windows"""
 
-from PyQt6.QtCore import QRect, QRectF, Qt
+from PyQt6.QtCore import QMargins, QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette
-from PyQt6.QtWidgets import QProxyStyle, QStyle, QStyleFactory
+from PyQt6.QtWidgets import (
+    QAbstractItemView,
+    QProxyStyle,
+    QStyle,
+    QStyleFactory,
+    QStyleOption,
+    QStyleOptionViewItem,
+    QWidget,
+)
 
 CC = QStyle.ComplexControl
 SC = QStyle.SubControl
 PM = QStyle.PixelMetric
 PE = QStyle.PrimitiveElement
+CE = QStyle.ControlElement
+CT = QStyle.ContentsType
 
 SCROLLBAR_EXTENT = 10
 HANDLE_INSET = 2
@@ -15,6 +25,10 @@ HANDLE_MIN = 24
 HANDLE_RADIUS = 3
 HANDLE_ALPHA = 0.30
 HANDLE_HOVER_ALPHA = 0.50
+# Breeze pads an item view's row on every side, and fills a selected one part way to Highlight
+ITEM_MARGIN = 3
+SELECTION_RADIUS = 3
+SELECTION_MIX = 0.3
 # Plasma's tabs show a plain cross; Breeze's tab-close is a document with a red one
 TAB_CLOSE_ICON = "window-close"
 
@@ -42,10 +56,60 @@ def _slider_rect(option):
     return QRect(groove.x(), groove.y() + offset, groove.width(), handle)
 
 
-class BreezeFusionStyle(QProxyStyle):
-    """Fusion with Breeze's thin, arrowless scrollbars and plain tab close cross"""
+def selection_colour(palette: QPalette, group: QPalette.ColorGroup) -> QColor:
+    """The view's base, SELECTION_MIX of the way to its highlight"""
+    base = palette.color(group, QPalette.ColorRole.Base)
+    highlight = palette.color(group, QPalette.ColorRole.Highlight)
+    mix = SELECTION_MIX
+    return QColor.fromRgbF(
+        base.redF() + (highlight.redF() - base.redF()) * mix,
+        base.greenF() + (highlight.greenF() - base.greenF()) * mix,
+        base.blueF() + (highlight.blueF() - base.blueF()) * mix,
+    )
 
-    def pixelMetric(self, metric, option=None, widget=None):
+
+class BreezeFusionStyle(QProxyStyle):
+    """Fusion with Breeze's thin, arrowless scrollbars, plain tab close cross, and item views'
+    small icons, padded rows and soft selection"""
+
+    def sizeFromContents(
+        self,
+        contents: QStyle.ContentsType,
+        option: QStyleOption | None,
+        size: QSize,
+        widget: QWidget | None = None,
+    ) -> QSize:
+        size = super().sizeFromContents(contents, option, size, widget)
+        if contents == CT.CT_ItemViewItem:
+            size = size.grownBy(QMargins(ITEM_MARGIN, ITEM_MARGIN, ITEM_MARGIN, ITEM_MARGIN))
+        return size
+
+    def drawControl(
+        self,
+        element: QStyle.ControlElement,
+        option: QStyleOption | None,
+        painter: QPainter | None,
+        widget: QWidget | None = None,
+    ) -> None:
+        if element == CE.CE_ItemViewItem and isinstance(option, QStyleOptionViewItem):
+            # On a soft selection the text keeps its own colour, as Breeze's does
+            option = QStyleOptionViewItem(option)
+            palette = option.palette
+            for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+                text = palette.color(group, QPalette.ColorRole.Text)
+                palette.setColor(group, QPalette.ColorRole.HighlightedText, text)
+            option.palette = palette
+        super().drawControl(element, option, painter, widget)
+
+    def pixelMetric(
+        self,
+        metric: QStyle.PixelMetric,
+        option: QStyleOption | None = None,
+        widget: QWidget | None = None,
+    ) -> int:
+        if metric == PM.PM_ListViewIconSize:
+            # Fusion's is 24, Breeze's the small icon size
+            return super().pixelMetric(PM.PM_SmallIconSize, option, widget)
         if metric == PM.PM_ScrollBarExtent:
             return SCROLLBAR_EXTENT
         if metric == PM.PM_ScrollBarSliderMin:
@@ -102,6 +166,11 @@ class BreezeFusionStyle(QProxyStyle):
         painter.restore()
 
     def drawPrimitive(self, element, option, painter, widget=None):
+        if element == PE.PE_PanelItemViewItem and option.state & QStyle.StateFlag.State_Selected:
+            self._draw_selection(option, painter)
+            return
+        if element == PE.PE_FrameFocusRect and isinstance(widget, QAbstractItemView):
+            return  # a selected row is its own focus mark, as in Breeze
         if element != PE.PE_IndicatorTabClose:
             super().drawPrimitive(element, option, painter, widget)
             return
@@ -116,6 +185,17 @@ class BreezeFusionStyle(QProxyStyle):
         QIcon.fromTheme(TAB_CLOSE_ICON).paint(
             painter, option.rect, Qt.AlignmentFlag.AlignCenter, mode
         )
+        painter.restore()
+
+    @staticmethod
+    def _draw_selection(option: QStyleOption, painter: QPainter) -> None:
+        active = option.state & QStyle.StateFlag.State_Active
+        group = QPalette.ColorGroup.Active if active else QPalette.ColorGroup.Inactive
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(selection_colour(option.palette, group))
+        painter.drawRoundedRect(QRectF(option.rect), SELECTION_RADIUS, SELECTION_RADIUS)
         painter.restore()
 
 

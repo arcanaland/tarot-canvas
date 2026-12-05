@@ -66,15 +66,32 @@ def test_small_falls_back_to_a_fraction_of_body(body, monkeypatch):
     assert size(small) == pytest.approx(size(body) * SMALL_FALLBACK_SCALE, abs=0.5)
 
 
-def test_small_takes_the_platform_font_when_it_is_smaller(body, monkeypatch):
+def platform_small_at(body: QFont, ratio: float, monkeypatch: pytest.MonkeyPatch) -> None:
     platform_small = QFont(body)
     platform_small.setFamily("Platform Small")
-    platform_small.setPointSizeF(QFontInfo(body).pointSizeF() / 2)
+    platform_small.setPointSizeF(QFontInfo(body).pointSizeF() * ratio)
     monkeypatch.setattr(
         typography.QFontDatabase, "systemFont", staticmethod(lambda _: QFont(platform_small))
     )
 
+
+def test_small_takes_the_platform_font_when_it_is_smaller(
+    body: QFont, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    platform_small_at(body, 8 / 10, monkeypatch)  # Plasma's
+
     assert typography.font(Role.SMALL).family() == "Platform Small"
+
+
+def test_small_is_never_much_smaller_than_body(
+    body: QFont, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    platform_small_at(body, 9 / 13, monkeypatch)  # macOS's
+
+    small = typography.font(Role.SMALL)
+
+    assert small.family() == body.family()
+    assert size(small) == pytest.approx(size(body) * SMALL_FALLBACK_SCALE, abs=0.5)
 
 
 @pytest.mark.parametrize("role", [Role.BODY, Role.SMALL, Role.HEADING_2])
