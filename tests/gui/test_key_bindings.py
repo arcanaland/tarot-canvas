@@ -1,5 +1,8 @@
 """Every key the window binds, written out, so a change to how keys are bound changes none"""
 
+import sys
+
+import pytest
 from PyQt6.QtGui import QAction, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QMenu, QToolBar, QToolButton
 
@@ -69,6 +72,10 @@ def bound_keys(window):
     return sorted(found)
 
 
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="Linux's bindings; test_commands checks how the Mac moves them",
+)
 def test_every_key_is_bound_as_it_was(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)

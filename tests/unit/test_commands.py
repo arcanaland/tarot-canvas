@@ -19,6 +19,7 @@ from tarot_canvas.ui.commands import (
     wheel_text,
 )
 from tarot_canvas.ui.strings import COMMANDS as COMMANDS_TEXT
+from tests.keys import native
 
 
 def test_every_id_is_unique():
@@ -85,7 +86,7 @@ def test_a_tooltip_takes_its_key_from_the_command(qapp):
 
 
 def test_a_menu_entry_shows_the_key_it_mirrors(qapp):
-    assert menu_text("Next", by_id("window.go_next").shows) == "Next\tRight"
+    assert menu_text("Next", by_id("window.go_next").shows) == "Next\t" + native("Right")
 
 
 def test_stored_keys_win_over_the_defaults(qapp):

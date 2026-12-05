@@ -15,6 +15,7 @@ from tarot_canvas.ui.main_window import MainWindow
 from tarot_canvas.ui.strings import PREFERENCES
 from tarot_canvas.ui.windows.preferences_dialog import PreferencesDialog
 from tarot_canvas.ui.windows.shortcuts_page import COMMAND_ROLE
+from tests.keys import native
 
 
 def make_dialog(qtbot):
@@ -69,14 +70,15 @@ def test_a_command_shows_its_label_and_keys(qtbot):
 
     assert page.model.itemFromIndex(cell(page, "window.new_canvas", 0)).text() == "New Canvas"
     assert page.model.itemFromIndex(cell(page, "card_image.first", 0)).text() == "First Card"
-    assert cell(page, "card_image.previous", 1).data() == "PgUp"
-    assert cell(page, "card_image.previous", 2).data() == "Backspace"
+    assert cell(page, "card_image.previous", 1).data() == native("PgUp")
+    assert cell(page, "card_image.previous", 2).data() == native("Backspace")
 
 
 def test_searching_a_key_leaves_only_its_command(qtbot):
     _dialog, page = make_dialog(qtbot)
 
-    page.search.setText("ctrl+]")
+    # What the cell shows: Ctrl+] on Linux, ⌘] on the Mac
+    page.search.setText(native("Ctrl+]").lower())
 
     assert visible_rows(page) == [(PREFERENCES["shortcuts_canvas"], ["Bring to Front"])]
 
@@ -86,7 +88,7 @@ def test_a_fixed_command_is_listed_greyed_and_not_editable(qtbot):
 
     flags = cell(page, "card_image.next_or_pan").flags()
 
-    assert cell(page, "card_image.next_or_pan").data() == "Right"
+    assert cell(page, "card_image.next_or_pan").data() == native("Right")
     assert not flags & Qt.ItemFlag.ItemIsEditable
     assert not flags & Qt.ItemFlag.ItemIsEnabled
 

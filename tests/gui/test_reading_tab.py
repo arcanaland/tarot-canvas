@@ -42,6 +42,7 @@ from tarot_canvas.ui.tabs.canvas_tab import CanvasTab
 from tarot_canvas.ui.tabs.reading_tab import CARD_Z, NEXT_Z, ReadingTab
 from tests.conftest import write_full_deck
 from tests.gui.test_canvas_tab import centred_on, ground_entry, menu_layout
+from tests.keys import combination
 
 LEFT = Qt.MouseButton.LeftButton
 NONE = Qt.MouseButton.NoButton
@@ -1043,7 +1044,7 @@ def test_the_keyboard_alone_starts_a_celtic_cross_from_any_library_view(
         qtbot.keyClick(QApplication.focusWidget() or window, key, modifiers)
 
     press(Qt.Key.Key_L, ctrl)
-    press(Qt.Key.Key_4, ctrl)
+    press(*combination("library.view_4"))
     press(Qt.Key.Key_F, ctrl)
     qtbot.keyClicks(QApplication.focusWidget(), "Cross")
     press(Qt.Key.Key_Down)

@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 )
 
 from tarot_canvas.settings import EXPLORER_VISIBLE_KEY, get_settings
+from tarot_canvas.ui import commands
 from tarot_canvas.ui import main_window as main_window_module
 from tarot_canvas.ui.canvas.card_item import DraggableCardItem
 from tarot_canvas.ui.card_transfer import CARD_MIME
@@ -23,6 +24,7 @@ from tarot_canvas.ui.tabs.canvas_tab import CanvasTab
 from tarot_canvas.ui.tabs.card_view_tab import CardViewTab
 from tarot_canvas.ui.tabs.deck_view_tab import DeckViewTab
 from tests.conftest import MINIMAL_DECK_PATH
+from tests.keys import combination
 
 
 @pytest.fixture(autouse=True)
@@ -1263,42 +1265,43 @@ def window_with_tabs(qtbot, count):
     return window
 
 
-def alt(qtbot, widget, key):
-    qtbot.keyClick(widget, key, Qt.KeyboardModifier.AltModifier)
+def alt(qtbot, widget, number: int) -> None:
+    """Alt and a digit, or Cmd on the Mac"""
+    qtbot.keyClick(widget, *combination(f"window.tab_{number}"))
 
 
 def test_alt_and_a_number_picks_the_tab_at_that_position(qtbot):
     window = window_with_tabs(qtbot, 3)
 
-    alt(qtbot, window, Qt.Key.Key_3)
+    alt(qtbot, window, 3)
     assert window.tab_widget.currentIndex() == 2
 
-    alt(qtbot, window, Qt.Key.Key_1)
+    alt(qtbot, window, 1)
     assert window.tab_widget.currentIndex() == 0
 
 
 def test_alt_and_a_number_past_the_last_tab_does_nothing(qtbot):
     window = window_with_tabs(qtbot, 2)
 
-    alt(qtbot, window, Qt.Key.Key_5)
+    alt(qtbot, window, 5)
     assert window.tab_widget.currentIndex() == 0
 
 
 def test_alt_9_picks_the_last_tab_however_many_there_are(qtbot):
     window = window_with_tabs(qtbot, 3)
-    alt(qtbot, window, Qt.Key.Key_9)
+    alt(qtbot, window, 9)
     assert window.tab_widget.currentIndex() == 2
 
     while window.tab_widget.count() < 12:
         window.new_canvas_tab()
-    alt(qtbot, window, Qt.Key.Key_9)
+    alt(qtbot, window, 9)
     assert window.tab_widget.currentIndex() == 11
 
 
 def test_alt_8_still_means_the_eighth_tab(qtbot):
     window = window_with_tabs(qtbot, 12)
 
-    alt(qtbot, window, Qt.Key.Key_8)
+    alt(qtbot, window, 8)
     assert window.tab_widget.currentIndex() == 7
 
 
@@ -1307,14 +1310,14 @@ def test_alt_and_a_number_works_from_inside_a_tab(qtbot):
     tab = window.tab_widget.widget(0)
     tab.view.setFocus()
 
-    alt(qtbot, tab.view, Qt.Key.Key_2)
+    alt(qtbot, tab.view, 2)
     assert window.tab_widget.currentIndex() == 1
 
 
 def test_the_tab_numbers_are_bound_exactly_once_and_survive_fullscreen(qtbot):
     window = make_shown_window(qtbot)
     for number in range(1, 10):
-        key = QKeySequence(f"Alt+{number}")
+        key = commands.default_keys(f"window.tab_{number}")[0]
         actions = [a for a in window.findChildren(QAction) if key in a.shortcuts()]
         shortcuts = [s for s in window.findChildren(QShortcut) if s.key() == key]
         assert len(actions) + len(shortcuts) == 1

@@ -12,6 +12,7 @@ from tarot_canvas.ui.card_view.card_bar import CardBar, DeckBar
 from tarot_canvas.ui.tabs import card_view_tab
 from tarot_canvas.ui.tabs.card_view_tab import CardViewTab
 from tests.conftest import MINIMAL_DECK_PATH
+from tests.keys import combination
 
 
 @pytest.fixture
@@ -232,13 +233,13 @@ def test_ctrl_digit_raises_an_info_tab_and_opens_a_hidden_pane(qtbot, big_image_
     tab.toggle_info_pane()
     assert not tab.info_pane_is_open()
 
-    press(qtbot, tab, Qt.Key.Key_2, Qt.KeyboardModifier.ControlModifier)
+    press(qtbot, tab, *combination("card.view_2"))
     assert tab.info_pane_is_open()
     assert tab.info_tabs.currentWidget() is tab.esoterica_tab
 
-    press(qtbot, tab, Qt.Key.Key_3, Qt.KeyboardModifier.ControlModifier)
+    press(qtbot, tab, *combination("card.view_3"))
     assert tab.info_tabs.currentWidget() is tab.notes_tab
-    press(qtbot, tab, Qt.Key.Key_1, Qt.KeyboardModifier.ControlModifier)
+    press(qtbot, tab, *combination("card.view_1"))
     assert tab.info_tabs.currentIndex() == 0
 
 
@@ -637,5 +638,5 @@ def test_a_card_found_with_ctrl_p_takes_ctrl_digit_straight_away(qtbot, big_imag
     assert isinstance(tab, CardViewTab)
 
     focus = QApplication.focusWidget() or window
-    qtbot.keyClick(focus, Qt.Key.Key_2, Qt.KeyboardModifier.ControlModifier)
+    qtbot.keyClick(focus, *combination("card.view_2"))
     assert tab.info_tabs.currentWidget() is tab.esoterica_tab

@@ -31,6 +31,7 @@ from tarot_canvas.ui.library.tab import LibraryTab
 from tarot_canvas.ui.strings import DOWNLOAD, LIBRARY
 from tests.gui.test_catalog_client import FakeTransport
 from tests.gui.test_spreads_view import index_of, menu_button_centre, store, two_slots
+from tests.keys import combination
 from tests.unit.test_catalog import index, raw_entry
 from tests.unit.test_library_model import catalog_entry, fake_deck
 
@@ -414,11 +415,13 @@ def test_ctrl_i_toggles_the_pane(shown_library, qtbot):
 
 def test_ctrl_digit_picks_a_view_by_its_row_and_remembers_it(shown_library, qtbot):
     shown_library.search_field.setFocus()
-    qtbot.keyClick(shown_library.search_field, Qt.Key.Key_4, Qt.KeyboardModifier.ControlModifier)
+    _key, view_digit = combination("library.view_4")
+    qtbot.keyClick(shown_library.search_field, Qt.Key.Key_4, view_digit)
     assert shown_library.current_view() == LIBRARY_VIEW_SPREADS
     assert shown_library.search_field.hasFocus()
 
-    qtbot.keyClick(shown_library.search_field, Qt.Key.Key_9, Qt.KeyboardModifier.ControlModifier)
+    # No ninth view
+    qtbot.keyClick(shown_library.search_field, Qt.Key.Key_9, view_digit)
     assert shown_library.current_view() == LIBRARY_VIEW_SPREADS
 
     again = LibraryTab()
