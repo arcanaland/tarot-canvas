@@ -12,6 +12,8 @@ packaging/build-devel/
 packaging/devel/
 packaging/flathub/
 packaging/build-flathub/
+packaging/macos/build/
+packaging/macos/dist/
 
 .pytest_cache
 .coverage

@@ -302,7 +302,8 @@ def test_restore_defaults_resets_the_form_and_stores_nothing(qtbot, theme_kept):
         False,
         True,
         True,
-        True,
+        # Hardware acceleration is on the Advanced page, which only Linux has
+        True if sys.platform == "linux" else None,
     )
     assert dialog.apply_button.isEnabled()
     assert {key: settings.value(key) for key in settings.allKeys()} == stored
