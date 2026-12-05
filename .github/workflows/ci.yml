@@ -61,7 +61,6 @@ jobs:
         run: just test --cov --cov-report=term
 
   test-macos:
-    # Not a required check until it has been green for a week
     runs-on: macos-latest
 
     steps:

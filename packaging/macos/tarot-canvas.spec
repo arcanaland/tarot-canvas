@@ -1,6 +1,7 @@
 # -*- mode: python -*-
-# PyInstaller spec for the macOS app. On Linux it builds the same one-folder app
-# without the .app wrapper, which is how the recipe is tried off a Mac.
+#
+# PyInstaller spec for the macOS app.
+
 import sys
 from pathlib import Path
 
@@ -40,7 +41,6 @@ if mac:
         coll,
         name=f"{name}.app",
         icon=str(here / "build" / "TarotCanvas.icns"),
-        # The data and settings folders are keyed by this; changing it orphans a library
         bundle_identifier=APP_ID,
         version=__version__,
         info_plist={
@@ -48,7 +48,6 @@ if mac:
             "CFBundleDisplayName": name,
             "CFBundleShortVersionString": __version__,
             "CFBundleVersion": __version__,
-            # The oldest macOS arcana-tarot publishes a wheel for
             "LSMinimumSystemVersion": "14.0",
             "NSHighResolutionCapable": True,
             "NSRequiresAquaSystemAppearance": False,
