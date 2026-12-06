@@ -13,13 +13,13 @@ wheels = [
 
 [[package]]
 name = "arcana-tarot"
-version = "0.5.0"
+version = "0.5.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/02/5d/9170297a6eaad5f86cf40e75a7715093af2716c486f991053b3f8a4de0a1/arcana_tarot-0.5.0.tar.gz", hash = "sha256:2718caf7b4dcf74924807424131ff4df2d98020cf1006b907abbc8ee106226e4", size = 190302, upload-time = "2026-11-18T17:58:49.655Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2d/fc/fe8a614a2f5ff4c8dbb00aa046ef025d6a6dcf45d1992451afdde763bb3e/arcana_tarot-0.5.2.tar.gz", hash = "sha256:af4ef4c733329bef266bd9884cf5cb19b61455348ed00a390ff4d0157517faae", size = 224771, upload-time = "2026-12-06T19:16:39.196Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/38/085c5371a9ebb59742308233066a1115e56760f44a5a8ece1acec770e587/arcana_tarot-0.5.0-cp312-abi3-macosx_14_0_arm64.whl", hash = "sha256:16790d7942de45318604f1f7d0e4710d1bf142e8c12bb798291b887cd97790e8", size = 445900, upload-time = "2026-11-18T18:20:26.108Z" },
-    { url = "https://files.pythonhosted.org/packages/cf/e3/1a9c3140acca84e769e4532eccbbbfdb6c206449981f4ee11c1c2e0c2455/arcana_tarot-0.5.0-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d72e39e615e4edb1d607ad8aaef29421063b1d108f25dd3326dbb0c9fe213cff", size = 716458, upload-time = "2026-11-18T17:58:46.741Z" },
-    { url = "https://files.pythonhosted.org/packages/33/ac/ec9ba9fd8a9274e12115a05028f9ab9e2e2cd2d27f40a3bff35fdd3cd155/arcana_tarot-0.5.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:706c8c2bf3bf5485a96b9fd461bc7fa4d1f6f5b63abc40ad4f25c3c1fbfe4f88", size = 835338, upload-time = "2026-11-18T17:58:48.147Z" },
+    { url = "https://files.pythonhosted.org/packages/12/65/c9de207a8620bcd3e6846f4686531ad1e657fb7462fa8dc71a578a25e1bf/arcana_tarot-0.5.2-cp312-abi3-macosx_14_0_arm64.whl", hash = "sha256:d985da6dcd036d6301d385b7e6cffd006beb1fa4c3b8871275d9a6a603cecd10", size = 495030, upload-time = "2026-12-06T19:16:42.71Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/b3/585a18da2304887a5a6b86feeeb2b161c14550fe926e0e89eb6c9106307b/arcana_tarot-0.5.2-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1ec769f774511dd44d54a65623fc356f121c9357a24aa65095b068e212f50819", size = 795817, upload-time = "2026-12-06T19:16:36.33Z" },
+    { url = "https://files.pythonhosted.org/packages/19/98/173724544a3ed7377c6f78c5a454447d7292058af746ca745d34e0121d18/arcana_tarot-0.5.2-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:dca614c0637c4115885da5e7c6571a4efc7c4117b38c5f181e68701e4fc11a18", size = 922149, upload-time = "2026-12-06T19:16:37.686Z" },
 ]
 
 [[package]]
@@ -621,7 +621,7 @@ mac = [
 
 [package.metadata]
 requires-dist = [
-    { name = "arcana-tarot", specifier = "==0.5.0" },
+    { name = "arcana-tarot", specifier = "==0.5.2" },
     { name = "pyqt6", specifier = ">=6.8.0,<7.0.0" },
     { name = "requests", specifier = ">=2.31.0,<3.0.0" },
     { name = "tomli-w", specifier = ">=1.0,<2" },

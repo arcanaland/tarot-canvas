@@ -100,6 +100,8 @@ def deck_subtitle(deck, abbreviated=False, handmade=False):
     if handmade:
         placed, expected = fill_progress(deck)
         parts.append(DECK_VIEW["fill_count"].format(placed=placed, expected=expected))
+    if deck.is_surrogate_deck:
+        parts.append(DECK_VIEW["surrogate_deck"])
 
     return " • ".join(parts)
 

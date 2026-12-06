@@ -60,6 +60,7 @@ def make_deck(**overrides):
 
     return SimpleNamespace(
         root_path="/decks/rws",
+        is_surrogate_deck=False,
         metadata=DeckMetadata(**fields),
         cards=tuple(cards),
         cards_of_kind=lambda kind: [c for c in cards if c.kind is kind],
@@ -180,6 +181,7 @@ def test_the_description_sits_below_the_banner_in_palette_colours(qtbot, minimal
             name: getattr(minimal_deck, name)
             for name in ("root_path", "cards", "find_card", "cards_of_kind")
         },
+        is_surrogate_deck=False,
         metadata=replace(minimal_deck.metadata, description="What this deck is."),
     )
     widget = shown(qtbot, deck)

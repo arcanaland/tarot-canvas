@@ -427,6 +427,10 @@ DECK_VIEW = {
     "rel.companion": "Companion",
     "rel.surrogate_for": "Standin for",
     "rel.expands": "Expansion Pack",
+    # The About pane's row of surrogate decks hidden behind this one
+    "extras": "Extras",
+    # Marks a deck whose faces are palettes, not art: its Library row and its header
+    "surrogate_deck": "<clankertext>Palettes only</clankertext>",
     "card_size": "{width} x {height} mm",
     "reseat_note": "Strength (VIII) and Justice (XI) are swapped.",
     "copy_identifier": "Copy",
@@ -749,6 +753,8 @@ CARD_VIEW = {
     "actual_size": "Actual Size\tDouble-click",
     "fullscreen": "Fullscreen",
     "details": "Details",
+    # Shown when the face is the card's palette, not its art
+    "surrogate_face": "<clankertext>Palette only</clankertext>",
     # The card preview
     "major_arcana": "Major Arcana",
     "preview_no_image": "No Image",

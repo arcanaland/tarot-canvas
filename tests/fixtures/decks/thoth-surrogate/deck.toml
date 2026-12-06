@@ -1,0 +1,17 @@
+[deck]
+schema_version = "2.0"
+name = "Thoth Tarot"
+identifier = "land.arcana.decks/deck/cab18a41-fdb6-49d3-9481-a3a643a80d01"
+version = "0.1"
+artist = "Frieda Harris"
+license = "CC0-1.0"
+redistribution = "none"
+derivation = "surrogate"
+aspect_ratio = 0.6786
+
+[card_backs.designs.default]
+reversible = false
+
+[cards]
+"major_arcana.01" = { name = "The Magus" }
+"minor_arcana.cups.ace" = { name = "Ace of Cups", number = "1" }

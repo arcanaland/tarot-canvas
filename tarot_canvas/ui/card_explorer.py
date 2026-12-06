@@ -1,6 +1,6 @@
 import os
 
-from PyQt6.QtCore import QPoint, Qt, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QPoint, QSize, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QDrag, QIcon, QPixmap, QStandardItem, QStandardItemModel
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -17,13 +17,14 @@ from PyQt6.QtWidgets import (
 from tarot_canvas.models.deck_choices import deck_choices
 from tarot_canvas.models.deck_events import deck_events
 from tarot_canvas.models.deck_library import DeckLibrary
-from tarot_canvas.models.deck_types import CardKind
+from tarot_canvas.models.deck_types import Card, CardKind, Deck
 from tarot_canvas.ui import typography
 from tarot_canvas.ui.card_transfer import CARD_MIME, card_mime_data, copy_card_to_clipboard
 from tarot_canvas.ui.card_view.card_bar import TitleButton
 from tarot_canvas.ui.commands import set_tooltip_with_keys
 from tarot_canvas.ui.library.decks.menu import deck_menu
 from tarot_canvas.ui.strings import EXPLORER
+from tarot_canvas.ui.surrogate import face_pixmap, sized
 
 
 def card_row(index):
@@ -65,21 +66,26 @@ class CardTreeView(QTreeView):
 
         drag = QDrag(self)
         drag.setMimeData(mime)
-        pixmap = self.drag_pixmap(card_row(indexes[0])["card"])
+        row = card_row(indexes[0])
+        pixmap = self.drag_pixmap(row["card"], row.get("deck"))
         if pixmap is not None:
             drag.setPixmap(pixmap)
             size = pixmap.deviceIndependentSize()
             drag.setHotSpot(QPoint(round(size.width() / 2), round(size.height() / 2)))
         drag.exec(supported_actions, Qt.DropAction.CopyAction)
 
-    def drag_pixmap(self, card):
+    def drag_pixmap(self, card: Card, deck: Deck | None = None) -> QPixmap | None:
         path = card.default_image()
+        dpr = self.devicePixelRatioF()
+        if not path and card.surrogate is not None and card.surrogate.colours:
+            box = QSize(self.DRAG_HEIGHT, self.DRAG_HEIGHT)
+            size = sized(box, deck.metadata.aspect_ratio if deck is not None else None)
+            return face_pixmap(card.surrogate, size, dpr, radius=0)
         if not path or not os.path.exists(path):
             return None
         source = QPixmap(path)
         if source.isNull():
             return None
-        dpr = self.devicePixelRatioF()
         pixmap = source.scaledToHeight(
             round(self.DRAG_HEIGHT * dpr), Qt.TransformationMode.SmoothTransformation
         )

@@ -4,12 +4,14 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QLabel
 
+from tarot_canvas.models.deck_types import Deck
 from tarot_canvas.ui import units
 from tarot_canvas.ui.covers.cache import CoverCache
 from tarot_canvas.ui.covers.ghost import paint_placeholder_well
 from tarot_canvas.ui.icons import deck_icon
 from tarot_canvas.ui.library.decks.model import deck_cover_path
 from tarot_canvas.ui.strings import DECK_VIEW
+from tarot_canvas.ui.surrogate import cover_pixmap
 
 COLLAPSED_COVER_UNITS = 3
 
@@ -27,6 +29,7 @@ class DeckCover(QLabel):
         super().__init__(parent)
         self._cache = cover_cache or CoverCache(capacity=8)
         self._path = None
+        self._deck = None
         self._expanded = False
         self.empty = True
 
@@ -34,8 +37,9 @@ class DeckCover(QLabel):
         """The cover art's path, or None"""
         return self._path
 
-    def set_deck(self, deck):
+    def set_deck(self, deck: Deck) -> None:
         self.setAccessibleName(DECK_VIEW["cover_of"].format(name=deck.metadata.name))
+        self._deck = deck
         self._path = deck_cover_path(deck)
         self._apply()
 
@@ -47,6 +51,8 @@ class DeckCover(QLabel):
         width, height = cover_size(self._expanded)
         self.setFixedSize(width, height)
         pixmap = self._cache.get(self._path, self.size(), self.devicePixelRatioF())
+        if pixmap is None and self._path is None and self._deck is not None:
+            pixmap = cover_pixmap(self._deck, self.size(), self.devicePixelRatioF())
         self.empty = pixmap is None
         if pixmap is not None:
             self.setPixmap(pixmap)

@@ -1,8 +1,9 @@
 """A deck's [deck] fields as the groups, rows and links its details pane shows"""
 
+from collections.abc import Sequence
 from typing import NamedTuple
 
-from tarot_canvas.models.deck_types import DeckMetadata
+from tarot_canvas.models.deck_types import Deck, DeckMetadata
 from tarot_canvas.models.esoterica import TDM
 from tarot_canvas.models.identifiers import resolve
 from tarot_canvas.ui.dates import format_date
@@ -163,7 +164,12 @@ def field_text(metadata, key):
     return text
 
 
-def _related_rows(metadata, decks, entries):
+EXTRAS = "extras"
+
+
+def _related_rows(
+    metadata: DeckMetadata, decks: Sequence[Deck], entries: Sequence[object], extras: Sequence[Deck]
+) -> list[Row]:
     rows = []
     for number, relation in enumerate(metadata.related):
         if relation.rel == "pattern":
@@ -171,6 +177,10 @@ def _related_rows(metadata, decks, entries):
         label = DECK_VIEW.get(f"rel.{relation.rel}", relation.rel)
         text = relation.title or _resolved_name(relation.target, decks, entries) or relation.target
         rows.append(Row(label, text, f"{RELATED_PREFIX}{number}", ("deck", "related", number)))
+    if extras:
+        # Not read from this deck's file: the surrogate decks that name it
+        names = ", ".join(extra.metadata.name for extra in extras)
+        rows.append(Row(DECK_VIEW["extras"], names, EXTRAS, ()))
     return rows
 
 
@@ -206,12 +216,18 @@ def _belongs(metadata, group, key):
     return True
 
 
-def detail_sections(metadata, decks=(), entries=()):
-    """The groups that have a row, in order; `decks` and `entries` name related decks."""
+def detail_sections(
+    metadata: DeckMetadata,
+    decks: Sequence[Deck] = (),
+    entries: Sequence[object] = (),
+    extras: Sequence[Deck] = (),
+) -> list[Section]:
+    """The groups that have a row, in order; `decks` and `entries` name related decks, and
+    `extras` are the surrogate decks hidden behind this one."""
     sections = []
     for group, label, fields in GROUPS:
         if group == RELATED:
-            rows = _related_rows(metadata, decks, entries)
+            rows = _related_rows(metadata, decks, entries, extras)
         else:
             rows = [
                 Row(field_label, text, field_key, key_path(metadata, field_key))

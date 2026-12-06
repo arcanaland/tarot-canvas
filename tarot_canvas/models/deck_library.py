@@ -8,6 +8,7 @@ from pathlib import Path
 from tarot_canvas.models import staged_delete
 from tarot_canvas.models.arcana_backend import load_deck
 from tarot_canvas.models.deck_events import deck_events
+from tarot_canvas.models.deck_types import Deck
 from tarot_canvas.models.reference_deck import ReferenceDeck
 from tarot_canvas.utils.path_helper import get_decks_directory
 
@@ -21,6 +22,8 @@ class DeckLibrary:
         self._scanned = {}
         # Every deck load() has built, scanned or not
         self._loaded = {}
+        # Surrogate decks hidden behind the deck they stand in for, by that deck's identifier
+        self._extras: dict[str, tuple[Deck, ...]] = {}
         self._scan()
 
     @staticmethod
@@ -30,10 +33,35 @@ class DeckLibrary:
             return None
         return os.path.normcase(os.path.realpath(os.fspath(path)))
 
-    def decks(self):
-        """The reference deck first, if present, then the others in path order."""
+    def decks(self) -> tuple[Deck, ...]:
+        """The reference deck first, if present, then the others in path order, less extras."""
+        shadowed = {id(deck) for extras in self._extras.values() for deck in extras}
+        return tuple(deck for deck in self._all_decks() if id(deck) not in shadowed)
+
+    def extras_for(self, deck: Deck) -> tuple[Deck, ...]:
+        """The surrogate decks standing in for deck, hidden from decks()"""
+        identifier = deck.metadata.identifier
+        return self._extras.get(identifier, ()) if identifier is not None else ()
+
+    def _all_decks(self) -> tuple[Deck, ...]:
         others = tuple(self._scanned[key] for key in sorted(self._scanned))
         return (self._reference, *others) if self._reference is not None else others
+
+    def _shadow(self) -> None:
+        """A deck naming surrogate_for an identifier another loaded deck has is an extra.
+        The target must not itself stand in for something, so two can't hide each other."""
+        decks = self._all_decks()
+        targets = {
+            deck.metadata.identifier
+            for deck in decks
+            if deck.metadata.identifier is not None and not _surrogate_for(deck)
+        }
+        extras: dict[str, list[Deck]] = defaultdict(list)
+        for deck in decks:
+            target = next((t for t in _surrogate_for(deck) if t in targets), None)
+            if target is not None and target != deck.metadata.identifier:
+                extras[target].append(deck)
+        self._extras = {identifier: tuple(found) for identifier, found in extras.items()}
 
     def reference(self):
         """The reference deck, or None if it hasn't been downloaded."""
@@ -55,6 +83,7 @@ class DeckLibrary:
         self._loaded[key] = deck
         if key in self._scanned:
             self._scanned[key] = deck
+        self._shadow()
         deck_events().decks_changed.emit()
         return deck
 
@@ -101,6 +130,7 @@ class DeckLibrary:
                     continue
                 self._scanned[key] = deck
                 log.info("Loaded deck '%s' from %s", deck.metadata.name, path)
+        self._shadow()
         self._warn_on_shared_identifiers()
 
     def _load_reference(self):
@@ -122,7 +152,7 @@ class DeckLibrary:
 
     def _warn_on_shared_identifiers(self):
         paths = defaultdict(list)
-        for deck in self.decks():
+        for deck in self._all_decks():
             if deck.metadata.identifier is not None:
                 paths[deck.metadata.identifier].append(os.fspath(deck.root_path))
         for identifier, shared in paths.items():
@@ -133,6 +163,10 @@ class DeckLibrary:
                     identifier,
                     ", ".join(shared),
                 )
+
+
+def _surrogate_for(deck: Deck) -> tuple[str, ...]:
+    return tuple(r.target for r in deck.metadata.related if r.rel == "surrogate_for")
 
 
 def is_removable(deck):

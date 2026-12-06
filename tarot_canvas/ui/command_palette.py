@@ -21,6 +21,7 @@ from tarot_canvas.models.deck_types import CardKind
 from tarot_canvas.ui import typography
 from tarot_canvas.ui.covers.cache import CoverCache
 from tarot_canvas.ui.strings import PALETTE
+from tarot_canvas.ui.surrogate import face_pixmap
 
 THUMBNAIL_SIZE = QSize(25, 40)
 CARD_ROW_HEIGHT = 60
@@ -75,6 +76,9 @@ class RowDelegate(QStyledItemDelegate):
         lead = QRect(rect.left(), rect.top(), THUMBNAIL_SIZE.width(), rect.height())
         ratio = widget.devicePixelRatioF() if widget else 1.0
         pixmap = _THUMBNAILS.get(row.card.default_image(), THUMBNAIL_SIZE, ratio)
+        surrogate = row.card.surrogate
+        if pixmap is None and not row.card.default_image() and surrogate and surrogate.colours:
+            pixmap = face_pixmap(surrogate, THUMBNAIL_SIZE, ratio, radius=0)
         if pixmap is not None:
             target = QRect(QPoint(), pixmap.deviceIndependentSize().toSize())
             target.moveCenter(lead.center())
