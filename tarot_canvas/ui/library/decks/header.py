@@ -470,17 +470,23 @@ class DeckHeader(HeaderFrame):
         self.count_label = QLabel(DECK_VIEW["card_count"].format(count=len(self.deck.cards)))
 
         self.pattern_label = None
+        surrogate = self.deck.is_surrogate_deck
         label = pattern_label(metadata.pattern)
         if label and is_linkable(metadata.pattern, self._decks, self._entries):
-            self.pattern_label = QLabel(
-                f'<a href="{html.escape(metadata.pattern)}">{html.escape(label)}</a>'
-            )
+            link = f'<a href="{html.escape(metadata.pattern)}">{html.escape(label)}</a>'
+            if surrogate:
+                link = DECK_VIEW["pattern_surrogate"].format(
+                    pattern=link, surrogate=html.escape(DECK_VIEW["surrogate_deck"])
+                )
+                surrogate = False
+            self.pattern_label = QLabel(link)
             self.pattern_label.setTextFormat(Qt.TextFormat.RichText)
             self.pattern_label.setOpenExternalLinks(False)
             self.pattern_label.linkActivated.connect(self.identifier_activated)
             self.facts["pattern"] = self.pattern_label
         self.facts["count"] = self.count_label
-        if self.deck.is_surrogate_deck:
+
+        if surrogate:
             self.facts["surrogate"] = QLabel(DECK_VIEW["surrogate_deck"])
 
         self.licence_label = None
