@@ -11,6 +11,7 @@ from tarot_canvas.models.deck_types import Card, Deck, Surrogate
 from tarot_canvas.ui import units
 from tarot_canvas.ui.canvas.ground import oklch
 from tarot_canvas.ui.covers.ghost import paint_placeholder_well
+from tarot_canvas.ui.widgets.cover_banner import BANNER_OUTLINE, BANNER_SCRIM_ALPHA
 
 # Below this OKLCH chroma an entry sorts as a grey, by lightness, after every hue
 GREY_CHROMA = 0.035
@@ -62,15 +63,14 @@ def paint_face(
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
     shape = _rounded(rect, radius)
+    # Each band runs to the foot and the next covers the rest, so a boundary that falls
+    # inside a pixel blends two colours rather than leaving it part-transparent
     top = rect.top()
-    edge = 0.0
     for colour, share in zip(surrogate.colours, fractions(surrogate), strict=True):
-        edge += share
-        bottom = rect.top() + rect.height() * edge
         band = QPainterPath()
-        band.addRect(QRectF(rect.left(), top, rect.width(), bottom - top))
+        band.addRect(QRectF(rect.left(), top, rect.width(), rect.bottom() - top))
         painter.fillPath(shape.intersected(band), QColor(colour))
-        top = bottom
+        top += rect.height() * share
     painter.restore()
 
 
@@ -140,13 +140,13 @@ def paint_row(painter: QPainter, rect: QRect | QRectF, cards: Iterable[Card]) ->
         return
     rect = QRectF(rect)
     painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    # Most entries are narrower than a pixel: each runs to the right edge and the next
+    # covers the rest, so every pixel ends opaque
     left = rect.left()
-    edge = 0.0
     for colour, share in entries:
-        edge += share
-        right = rect.left() + rect.width() * edge / total
-        painter.fillRect(QRectF(left, rect.top(), right - left, rect.height()), colour)
-        left = right
+        painter.fillRect(QRectF(left, rect.top(), rect.right() - left, rect.height()), colour)
+        left += rect.width() * share / total
     painter.restore()
 
 
@@ -157,9 +157,25 @@ _ROWS: weakref.WeakKeyDictionary[Deck, dict[tuple[int, int, float, float], QPixm
 
 def cover_pixmap(deck: Deck, well: QSize, dpr: float) -> QPixmap | None:
     """A surrogate deck's cover: its colour row, card-shaped inside well"""
-    if not deck.is_surrogate_deck:
+    if not has_row_cover(deck, None):
         return None
     return row_pixmap(deck, sized(well, deck.metadata.aspect_ratio), dpr)
+
+
+def has_row_cover(deck: Deck | None, cover_path: str | None) -> bool:
+    """Whether the deck's cover and banner are its colour row: a surrogate deck with no art"""
+    return deck is not None and not cover_path and deck.is_surrogate_deck
+
+
+def paint_row_banner(painter: QPainter, rect: QRect, deck: Deck, dpr: float) -> None:
+    """The colour row as a header's banner, under the art banner's scrim and hairline"""
+    row = row_pixmap(deck, rect.size(), dpr, radius=0)
+    if row is None:
+        return
+    painter.drawPixmap(rect, row)
+    painter.fillRect(rect, QColor(0, 0, 0, BANNER_SCRIM_ALPHA))
+    painter.setPen(BANNER_OUTLINE)
+    painter.drawLine(rect.bottomLeft(), rect.bottomRight())
 
 
 def row_pixmap(

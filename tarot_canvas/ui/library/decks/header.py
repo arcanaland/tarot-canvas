@@ -2,7 +2,7 @@ import html
 from collections.abc import Sequence
 
 from PyQt6.QtCore import QEvent, QPoint, QRect, QSettings, QSize, Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette
+from PyQt6.QtGui import QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QApplication,
     QFormLayout,
@@ -42,12 +42,10 @@ from tarot_canvas.ui.library.decks.deck_metadata import (
     row_identifier,
 )
 from tarot_canvas.ui.strings import DECK_VIEW, license_as_written, license_name
-from tarot_canvas.ui.surrogate import row_pixmap
+from tarot_canvas.ui.surrogate import has_row_cover, paint_row_banner
 from tarot_canvas.ui.typography import wrapped_lines
 from tarot_canvas.ui.widgets.cover_banner import (
-    BANNER_OUTLINE,
     BANNER_PADDING,
-    BANNER_SCRIM_ALPHA,
     BANNER_SUBTEXT,
     BANNER_TEXT,
     CoverBanner,
@@ -404,7 +402,7 @@ class DeckHeader(HeaderFrame):
         self.cover.set_expanded(True)
         self.align_text(top=True)
         # A surrogate deck with no art makes its banner from its colour row
-        self._row_banner = not self.cover.path() and self.deck.is_surrogate_deck
+        self._row_banner = has_row_cover(self.deck, self.cover.path())
         banner = bool(self.cover.path()) or self._row_banner
         self._apply_banner_text(banner)
         self.set_padding(BANNER_PADDING if banner else units.LARGE_SPACING)
@@ -547,18 +545,9 @@ class DeckHeader(HeaderFrame):
             if self.cover.path():
                 self._banner.paint(painter, rect, self.cover.path(), self.devicePixelRatioF())
             else:
-                self._paint_row_banner(painter, rect)
+                paint_row_banner(painter, rect, self.deck, self.devicePixelRatioF())
             painter.end()
         super().paintEvent(event)
-
-    def _paint_row_banner(self, painter: QPainter, rect: QRect) -> None:
-        row = row_pixmap(self.deck, rect.size(), self.devicePixelRatioF(), radius=0)
-        if row is None:
-            return
-        painter.drawPixmap(rect, row)
-        painter.fillRect(rect, QColor(0, 0, 0, BANNER_SCRIM_ALPHA))
-        painter.setPen(BANNER_OUTLINE)
-        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
 
     def _apply_banner_text(self, on_banner):
         """Light text while the lines sit on the banner, palette colours otherwise."""

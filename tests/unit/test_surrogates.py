@@ -8,7 +8,7 @@ from tarot_canvas.models import deck_library as deck_library_module
 from tarot_canvas.models.deck_library import DeckLibrary
 from tarot_canvas.models.deck_types import Card, CardKind, Surrogate
 from tarot_canvas.models.reference_deck import ReferenceDeck
-from tarot_canvas.ui.surrogate import face_pixmap, fractions, paint_face, row_entries
+from tarot_canvas.ui.surrogate import face_pixmap, fractions, paint_face, paint_row, row_entries
 from tests.conftest import SURROGATE_DECK_PATH
 
 RED, GREEN, BLUE = "#ff0000", "#00ff00", "#0000ff"
@@ -211,3 +211,24 @@ def test_the_fixture_surrogate_deck_hides_behind_a_deck_it_names(root):
     library = DeckLibrary()
 
     assert _names(library.decks()) == ["A"]
+
+
+def test_a_row_of_sub_pixel_entries_is_opaque(qapp):
+    cards = [_card((f"#{i:02x}{255 - i:02x}80",), ()) for i in range(0, 250, 2)]
+    image = QImage(40, 10, QImage.Format.Format_ARGB32)
+    image.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(image)
+    paint_row(painter, QRectF(0, 0, 40, 10), cards)
+    painter.end()
+
+    assert {image.pixelColor(x, 5).alpha() for x in range(40)} == {255}
+
+
+def test_a_band_edge_inside_a_pixel_is_opaque(qapp):
+    image = QImage(10, 10, QImage.Format.Format_ARGB32)
+    image.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(image)
+    paint_face(painter, QRectF(0, 0, 10, 10), Surrogate((RED, BLUE), (0.55, 0.45)), radius=0)
+    painter.end()
+
+    assert image.pixelColor(5, 5).alpha() == 255

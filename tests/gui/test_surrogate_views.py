@@ -3,9 +3,12 @@ from PyQt6.QtGui import QColor, QImage
 
 from tarot_canvas.ui import command_palette
 from tarot_canvas.ui.canvas.backs import back_pixmap
+from tarot_canvas.ui.catalog.downloads import DeckState
 from tarot_canvas.ui.command_palette import CommandPalette
 from tarot_canvas.ui.covers.cache import CoverCache
 from tarot_canvas.ui.deck_view.card_model import CardRole
+from tarot_canvas.ui.library.decks.details import DeckDetails
+from tarot_canvas.ui.library.decks.details_pane import DeckDetailsPane
 from tarot_canvas.ui.library.decks.header import DeckHeader, DetailsForm
 from tarot_canvas.ui.library.decks.model import deck_subtitle
 from tarot_canvas.ui.strings import DECK_VIEW
@@ -138,3 +141,31 @@ def test_the_about_pane_has_no_extras_row_without_extras(qtbot, minimal_deck):
     form = shown(qtbot, DetailsForm(minimal_deck, decks=(), entries=(), extras=()))
 
     assert "extras" not in form.labels
+
+
+def test_the_library_side_pane_shows_a_surrogate_decks_row(qtbot, surrogate_deck):
+    pane = DeckDetailsPane()
+    shown(qtbot, pane, 400, 600)
+    pane.show_details(
+        DeckDetails(
+            name="Thoth Tarot",
+            artist=None,
+            cover_path=None,
+            card_count=78,
+            version=None,
+            license=None,
+            attribution=None,
+            description=None,
+            size=None,
+            state=DeckState.INSTALLED,
+            progress=None,
+            failure=None,
+            deck=surrogate_deck,
+            entry=None,
+        )
+    )
+
+    assert pane.header.is_on_banner()
+    cover = pane.header.cover.grab().toImage()
+    centre = cover.pixelColor(cover.width() // 2, cover.height() // 2)
+    assert centre.alpha() == 255
