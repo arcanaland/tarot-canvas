@@ -91,5 +91,4 @@ dmg: bundle check
     spctl --assess --type open --context context:primary-signature --verbose=2 "{{dmg}}"
   fi
 
-  (cd dist && shasum -a 256 "$(basename "{{dmg}}")" >"$(basename "{{dmg}}").sha256")
   echo "{{dmg}}"
