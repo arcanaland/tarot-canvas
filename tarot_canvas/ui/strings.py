@@ -429,7 +429,7 @@ DECK_VIEW = {
     "rel.expands": "Expansion Pack",
     "extras": "Extras",
     "surrogate_deck": "Palettes Only",
-    "pattern_surrogate": "{pattern} ({surrogate})",
+    "surrogate_marked": "{text} ({surrogate})",
     "card_size": "{width} x {height} mm",
     "reseat_note": "Strength (VIII) and Justice (XI) are swapped.",
     "copy_identifier": "Copy",

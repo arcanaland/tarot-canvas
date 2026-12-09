@@ -475,8 +475,8 @@ class DeckHeader(HeaderFrame):
         if label and is_linkable(metadata.pattern, self._decks, self._entries):
             link = f'<a href="{html.escape(metadata.pattern)}">{html.escape(label)}</a>'
             if surrogate:
-                link = DECK_VIEW["pattern_surrogate"].format(
-                    pattern=link, surrogate=html.escape(DECK_VIEW["surrogate_deck"])
+                link = DECK_VIEW["surrogate_marked"].format(
+                    text=link, surrogate=html.escape(DECK_VIEW["surrogate_deck"])
                 )
                 surrogate = False
             self.pattern_label = QLabel(link)

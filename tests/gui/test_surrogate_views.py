@@ -113,7 +113,7 @@ def test_a_surrogate_back_paints_its_bands(qapp, surrogate_deck):
 
 
 def test_only_a_surrogate_deck_is_marked_in_the_library(surrogate_deck, minimal_deck):
-    assert DECK_VIEW["surrogate_deck"] in deck_subtitle(surrogate_deck)
+    assert deck_subtitle(surrogate_deck) == f"Frieda Harris ({DECK_VIEW['surrogate_deck']})"
     assert DECK_VIEW["surrogate_deck"] not in deck_subtitle(minimal_deck)
 
 

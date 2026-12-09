@@ -57,17 +57,22 @@
       <image type="source">https://raw.githubusercontent.com/arcanaland/tarot-canvas/main/packaging/screenshots/welcome-view.webp</image>
     </screenshot>
   </screenshots>
-  <releases>
-    <release version="1.11.0" date="2026-12-08" type="development">
-      <description>
-        <p>
-          This version adds support for macOS (14+) on Apple Silicon.
-        </p>
+
+  <!--
+    <release version="1.11.1" date="2026-12-xx" type="development">
         <p>Other minor changes include:</p>
         <ul>
           <li>Add support for metadata-only and palette-only tarot decks.</li>
           <li>Fix names for the pip cards of the Marseille deck.</li>
         </ul>
+  -->
+
+  <releases>
+    <release version="1.11.0" date="2026-12-10" type="development">
+      <description>
+        <p>
+          This version adds support for macOS (14+) on Apple Silicon.
+        </p>
       </description>
     </release>
     <release version="1.10.1" date="2026-12-04" type="stable">
