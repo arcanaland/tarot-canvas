@@ -406,6 +406,16 @@ drift ref='master':
     printf '%s\n' "${body}"
   fi
 
+  # Every source after the first is carried by submit; the first is Flathub's archive
+  if sources=$(diff -u --label "flathub/{{ref}}" --label "upstream (working tree)" \
+      <(./manifest-sources.sh --rest <(printf '%s\n' "${flathub_manifest}")) \
+      <(./manifest-sources.sh --rest land.arcana.TarotCanvas.yml)); then
+    echo "sources: none"
+  else
+    echo "sources: submit will carry this"
+    printf '%s\n' "${sources}"
+  fi
+
   flathub_deps=$(./module-deps.sh <(printf '%s\n' "${flathub_modules}"))
   upstream_deps=$(./module-deps.sh python3-modules.yaml)
   missing=$(comm -13 <(printf '%s\n' "${flathub_deps}") <(printf '%s\n' "${upstream_deps}") | xargs)
@@ -486,16 +496,17 @@ submit *FLAGS:
   fi
   echo "== Flathub's body is upstream's at ${matched}"
 
-  # Upstream's body at the tag, then Flathub's sources: block and everything below
-  { cat "${WORK}/tagged-body"; sed -n '/^    sources:$/,$p' "${CHECKOUT}/${MANIFEST}"; } >"${WORK}/spliced.yml"
+  # Upstream's body at the tag, Flathub's first source (the archive the checker bumps),
+  # then every source after the tag's first
+  ./splice-sources.sh "${CHECKOUT}/${MANIFEST}" "${WORK}/tagged.yml" >"${WORK}/spliced.yml"
   # Nothing above sources: may differ from the tag
   lines=$(($(wc -l <"${WORK}/tagged-body") + 1))
   cmp -s <(head -n "${lines}" "${WORK}/spliced.yml") <(head -n "${lines}" "${WORK}/tagged.yml") \
     || die "the spliced manifest differs from ${TAG}'s above sources:"
   if ! cmp -s "${WORK}/spliced.yml" "${CHECKOUT}/${MANIFEST}"; then
     cp "${WORK}/spliced.yml" "${CHECKOUT}/${MANIFEST}"
-    git -C "${CHECKOUT}" commit --quiet -m "Update manifest body from upstream ${TAG}" -- "${MANIFEST}"
-    echo "== manifest body updated from ${TAG}"
+    git -C "${CHECKOUT}" commit --quiet -m "Update manifest body and sources from upstream ${TAG}" -- "${MANIFEST}"
+    echo "== manifest body and sources updated from ${TAG}"
   fi
 
   # A dependency the tag pins to one version moves only with a release, and the

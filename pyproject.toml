@@ -140,7 +140,11 @@ forbidden_modules = [
 
 [tool.poetry]
 packages = [{include = "tarot_canvas"}]
-include = ["tarot_canvas/resources/**/*"]
+include = [
+  "tarot_canvas/resources/**/*",
+  # Gitignored, so only an explicit entry brings it into the wheel
+  { path = "tarot_canvas/resources/reference-deck/rider-waite-smith.tarotdeck", format = "wheel" },
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

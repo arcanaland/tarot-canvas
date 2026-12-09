@@ -27,3 +27,9 @@ modules:
     sources:
       - type: dir
         path: ..
+      # Moves by hand, in an app release: no x-checker-data
+      - type: file
+        url: https://github.com/arcanaland/reference-decks/releases/download/rider-waite-smith/v2.2/rider-waite-smith-2.2.tarotdeck
+        sha256: ea720dad2e007ceef5d62cab782d94fe014c0c1d65f2b7796948a4ddc784cec1
+        dest: tarot_canvas/resources/reference-deck
+        dest-filename: rider-waite-smith.tarotdeck
