@@ -43,7 +43,13 @@ FULL_METADATA = {
 }
 
 
-def make_deck(**overrides):
+class StubDeck(SimpleNamespace):
+    """A deck stub the surrogate row cache can hold weakly, keyed by identity as a deck is"""
+
+    __hash__ = object.__hash__
+
+
+def make_deck(surrogate=False, **overrides):
     """deck stub"""
     fields = dict(FULL_METADATA)
     fields.update(overrides)
@@ -58,8 +64,9 @@ def make_deck(**overrides):
         for i in range(22)
     ]
 
-    return SimpleNamespace(
+    return StubDeck(
         root_path="/decks/rws",
+        is_surrogate_deck=surrogate,
         metadata=DeckMetadata(**fields),
         cards=tuple(cards),
         cards_of_kind=lambda kind: [c for c in cards if c.kind is kind],
@@ -147,6 +154,17 @@ def test_the_pattern_fact_is_a_link_that_emits_its_identifier(qtbot):
     assert blocker.args == [RWS]
 
 
+def test_a_surrogate_decks_pattern_carries_the_mark(qtbot):
+    widget = shown(qtbot, make_deck(surrogate=True, related=(DeckRelation("pattern", RWS),)))
+    assert list(widget.facts) == ["pattern", "count", "licence"]
+    assert widget.pattern_label.text().endswith(f"</a> ({DECK_VIEW['surrogate_deck']})")
+
+
+def test_a_surrogate_deck_with_no_pattern_has_the_mark_as_a_fact(qtbot):
+    widget = shown(qtbot, make_deck(surrogate=True))
+    assert list(widget.facts) == ["count", "surrogate", "licence"]
+
+
 def test_an_unknown_pattern_is_not_a_fact(qtbot):
     widget = shown(qtbot, make_deck(related=(DeckRelation("pattern", "me/pattern/p"),)))
     assert widget.pattern_label is None
@@ -180,6 +198,7 @@ def test_the_description_sits_below_the_banner_in_palette_colours(qtbot, minimal
             name: getattr(minimal_deck, name)
             for name in ("root_path", "cards", "find_card", "cards_of_kind")
         },
+        is_surrogate_deck=False,
         metadata=replace(minimal_deck.metadata, description="What this deck is."),
     )
     widget = shown(qtbot, deck)

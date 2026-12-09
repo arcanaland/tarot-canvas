@@ -498,7 +498,10 @@ class ReadingTab(SpreadSlots, CanvasTab):
         """The deck's cards that can be drawn: those with a face to turn up"""
         cards = list(self.deck.cards) if self.deck is not None else []
         return [
-            card for card in cards if card.default_image() and os.path.exists(card.default_image())
+            card
+            for card in cards
+            if (card.default_image() and os.path.exists(card.default_image()))
+            or (not card.default_image() and card.surrogate is not None and card.surrogate.colours)
         ]
 
     def _taken_ids(self):

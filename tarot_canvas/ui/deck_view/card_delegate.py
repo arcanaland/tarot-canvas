@@ -5,6 +5,7 @@ from PyQt6.QtCore import QObject, QPersistentModelIndex, QPoint, QRect, QSize, Q
 from PyQt6.QtGui import QFont, QFontMetrics, QPixmap
 from PyQt6.QtWidgets import QStyle
 
+from tarot_canvas.models.deck_types import Deck
 from tarot_canvas.ui import units
 from tarot_canvas.ui.canvas.detail import art_loader, art_size, fit_device_size
 from tarot_canvas.ui.covers.cache import modified_ns
@@ -22,6 +23,7 @@ from tarot_canvas.ui.deck_view.card_model import (
 from tarot_canvas.ui.deck_view.tableau_model import KIND_GHOST, KIND_LABEL, DimmedRole
 from tarot_canvas.ui.library.decks.delegate import TEXT_FLAGS, CellLayout, DeckDelegate
 from tarot_canvas.ui.strings import DECK_VIEW
+from tarot_canvas.ui.surrogate import draw_face
 
 NOTE_FLAGS = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap
 
@@ -116,8 +118,9 @@ class CardDelegate(DeckDelegate):
         # Weak, so a deleted view isn't kept wrapped
         self._view = weakref.ref(parent) if parent is not None else lambda: None
 
-    def set_slot_shape(self, deck):
-        """Shape empty slots like the deck's first placed card, so filling one doesn't resize it"""
+    def set_slot_shape(self, deck: Deck) -> None:
+        """Shape empty slots like the deck's first placed card, so filling one doesn't resize
+        it, or by the deck's aspect ratio when it has no art"""
         self.slot_shape = None
         for card in deck.cards:
             path = card.default_image()
@@ -125,6 +128,9 @@ class CardDelegate(DeckDelegate):
             if not size.isEmpty():
                 self.slot_shape = size
                 return
+        ratio = deck.metadata.aspect_ratio
+        if ratio:
+            self.slot_shape = QSize(round(ratio * 1000), 1000)
 
     def _slot_rect(self, well):
         """Where an empty slot goes in the well, placed as _art_rect places art"""
@@ -268,6 +274,12 @@ class CardDelegate(DeckDelegate):
             if path
             else None
         )
+        surrogate = None if path or index.data(KindRole) == KIND_BACK else card and card.surrogate
+        if surrogate is not None:
+            slot = self._slot_rect(well)
+            draw_face(painter, slot, surrogate, name=card.display_name, palette=palette)
+            self._paint_cover_border(painter, slot, palette)
+            return
         if pixmap is None:
             if self.editable and not path:
                 lit = selected or self._hovered

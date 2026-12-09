@@ -11,7 +11,7 @@ from PyQt6.QtCore import (
 
 from tarot_canvas.models import library_curation
 from tarot_canvas.models.catalog import available_entries
-from tarot_canvas.models.deck_types import CardKind
+from tarot_canvas.models.deck_types import CardKind, Deck
 from tarot_canvas.models.deck_writer import BACK
 from tarot_canvas.settings import get_recent_decks
 from tarot_canvas.ui.catalog.client import deck_catalog
@@ -93,8 +93,13 @@ def filled_slots(deck):
     return filled
 
 
-def deck_subtitle(deck, abbreviated=False, handmade=False):
-    parts = [deck_author(deck)]
+def deck_subtitle(deck: Deck, abbreviated: bool = False, handmade: bool = False) -> str:
+    author = deck_author(deck)
+    if deck.is_surrogate_deck:
+        author = DECK_VIEW["surrogate_marked"].format(
+            text=author, surrogate=DECK_VIEW["surrogate_deck"]
+        )
+    parts = [author]
     if is_majors_only(deck):
         parts.append(LIBRARY["majors_short"] if abbreviated else LIBRARY["majors_only"])
     if handmade:

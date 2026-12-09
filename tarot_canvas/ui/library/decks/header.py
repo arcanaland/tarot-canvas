@@ -1,6 +1,7 @@
 import html
+from collections.abc import Sequence
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QUrl, pyqtSignal
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSettings, QSize, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QApplication,
@@ -16,6 +17,7 @@ from PyQt6.QtWidgets import (
 )
 
 from tarot_canvas.models.deck_library import deck_library
+from tarot_canvas.models.deck_types import Deck
 from tarot_canvas.models.identifiers import PATTERN, resolve
 from tarot_canvas.settings import (
     DECK_MAKERS_EXPANDED_DEFAULT,
@@ -40,6 +42,7 @@ from tarot_canvas.ui.library.decks.deck_metadata import (
     row_identifier,
 )
 from tarot_canvas.ui.strings import DECK_VIEW, license_as_written, license_name
+from tarot_canvas.ui.surrogate import has_row_cover, paint_row_banner
 from tarot_canvas.ui.typography import wrapped_lines
 from tarot_canvas.ui.widgets.cover_banner import (
     BANNER_PADDING,
@@ -115,7 +118,15 @@ class DetailsForm(QWidget):
 
     identifier_activated = pyqtSignal(str)
 
-    def __init__(self, deck, parent=None, decks=None, entries=None, settings=None):
+    def __init__(
+        self,
+        deck: Deck,
+        parent: QWidget | None = None,
+        decks: Sequence[Deck] | None = None,
+        entries: Sequence[object] | None = None,
+        settings: QSettings | None = None,
+        extras: Sequence[Deck] | None = None,
+    ) -> None:
         super().__init__(parent)
         metadata = deck.metadata
         self._settings = settings if settings is not None else get_settings()
@@ -135,7 +146,8 @@ class DetailsForm(QWidget):
         self.reseat_note = None
         self.makers_button = None
         self._makers_rows = []
-        for section in detail_sections(metadata, self._decks, self._entries):
+        extras = deck_library.extras_for(deck) if extras is None else tuple(extras)
+        for section in detail_sections(metadata, self._decks, self._entries, extras):
             if section.key == MAKERS:
                 self.makers_button = self._disclosure(section.label)
                 form.addRow(self.makers_button)
@@ -389,7 +401,9 @@ class DeckHeader(HeaderFrame):
         self.text_container.setLayout(self._build_text_column())
         self.cover.set_expanded(True)
         self.align_text(top=True)
-        banner = bool(self.cover.path())
+        # A surrogate deck with no art makes its banner from its colour row
+        self._row_banner = has_row_cover(self.deck, self.cover.path())
+        banner = bool(self.cover.path()) or self._row_banner
         self._apply_banner_text(banner)
         self.set_padding(BANNER_PADDING if banner else units.LARGE_SPACING)
 
@@ -456,16 +470,24 @@ class DeckHeader(HeaderFrame):
         self.count_label = QLabel(DECK_VIEW["card_count"].format(count=len(self.deck.cards)))
 
         self.pattern_label = None
+        surrogate = self.deck.is_surrogate_deck
         label = pattern_label(metadata.pattern)
         if label and is_linkable(metadata.pattern, self._decks, self._entries):
-            self.pattern_label = QLabel(
-                f'<a href="{html.escape(metadata.pattern)}">{html.escape(label)}</a>'
-            )
+            link = f'<a href="{html.escape(metadata.pattern)}">{html.escape(label)}</a>'
+            if surrogate:
+                link = DECK_VIEW["surrogate_marked"].format(
+                    text=link, surrogate=html.escape(DECK_VIEW["surrogate_deck"])
+                )
+                surrogate = False
+            self.pattern_label = QLabel(link)
             self.pattern_label.setTextFormat(Qt.TextFormat.RichText)
             self.pattern_label.setOpenExternalLinks(False)
             self.pattern_label.linkActivated.connect(self.identifier_activated)
             self.facts["pattern"] = self.pattern_label
         self.facts["count"] = self.count_label
+
+        if surrogate:
+            self.facts["surrogate"] = QLabel(DECK_VIEW["surrogate_deck"])
 
         self.licence_label = None
         if metadata.license:
@@ -515,8 +537,8 @@ class DeckHeader(HeaderFrame):
         lines = [self.title_label, self.credits_label, self.count_label]
         return [line for line in lines if not line.isHidden()][-1]
 
-    def banner_rect(self):
-        if not self.cover.path():
+    def banner_rect(self) -> QRect:
+        if not (self.cover.path() or self._row_banner):
             return QRect()
         last = self._last_line()
         bottom = last.mapTo(self, QPoint(0, last.height())).y()
@@ -526,7 +548,10 @@ class DeckHeader(HeaderFrame):
         rect = self.banner_rect()
         if not rect.isEmpty():
             painter = QPainter(self)
-            self._banner.paint(painter, rect, self.cover.path(), self.devicePixelRatioF())
+            if self.cover.path():
+                self._banner.paint(painter, rect, self.cover.path(), self.devicePixelRatioF())
+            else:
+                paint_row_banner(painter, rect, self.deck, self.devicePixelRatioF())
             painter.end()
         super().paintEvent(event)
 

@@ -427,6 +427,9 @@ DECK_VIEW = {
     "rel.companion": "Companion",
     "rel.surrogate_for": "Standin for",
     "rel.expands": "Expansion Pack",
+    "extras": "Extras",
+    "surrogate_deck": "Palettes Only",
+    "surrogate_marked": "{text} ({surrogate})",
     "card_size": "{width} x {height} mm",
     "reseat_note": "Strength (VIII) and Justice (XI) are swapped.",
     "copy_identifier": "Copy",
@@ -749,6 +752,7 @@ CARD_VIEW = {
     "actual_size": "Actual Size\tDouble-click",
     "fullscreen": "Fullscreen",
     "details": "Details",
+    "surrogate_face": "Palette Only",
     # The card preview
     "major_arcana": "Major Arcana",
     "preview_no_image": "No Image",

@@ -144,7 +144,9 @@ def test_the_card_bar_fits_the_default_windows_pane(qtbot, big_image_deck):
     tab.image_container.setFixedWidth(280)
     qtbot.waitUntil(lambda: bar.width() <= 280)
 
-    qtbot.waitUntil(lambda: all(bar.widgetForAction(a).isVisible() for a in bar.actions()))
+    qtbot.waitUntil(
+        lambda: all(bar.widgetForAction(a).isVisible() for a in bar.actions() if a.isVisible())
+    )
 
 
 def test_the_deck_is_above_the_card_and_the_verbs_below(qtbot, big_image_deck, stub_deck_library):

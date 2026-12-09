@@ -19,6 +19,7 @@ from tarot_canvas.models.deck_types import (
     DeckProductId,
     DeckRelation,
     SuitInfo,
+    Surrogate,
 )
 
 log = logging.getLogger(__name__)
@@ -105,6 +106,7 @@ def _metadata(metadata, root_path):
             if (scheme := _text(product.scheme_name)) and (value := _text(product.value))
         ),
         card_size_mm=_card_size(metadata.card_size_mm),
+        aspect_ratio=metadata.aspect_ratio or None,
         **{field: _text(getattr(metadata, field)) for field in METADATA_TEXT_FIELDS},
         **{
             field: tuple(item for item in map(_text, getattr(metadata, field)) if item)
@@ -139,6 +141,15 @@ def _card_image(image):
     return CardImage(os.fspath(image.path), "raster", image.height)
 
 
+def _surrogate(file: arcana_tarot.surrogate_file | None) -> Surrogate | None:
+    if file is None:
+        return None
+    return Surrogate(
+        tuple(colour.hex for colour in file.palette),
+        tuple(float(weight) for weight in file.palette_weights),
+    )
+
+
 def _numeral(card):
     if card.declared.unnumbered:
         return None
@@ -161,6 +172,7 @@ def _card(card, rank_names):
             position=card.position,
             alt_text=card.alt_text or None,
             images=_images(card),
+            surrogate=_surrogate(card.surrogate()),
         )
     _, suit_key, rank_key = canonical_id.split(".", 2)
     display_rank = card.display_rank or None
@@ -177,6 +189,7 @@ def _card(card, rank_names):
         position=card.position,
         alt_text=card.alt_text or None,
         images=_images(card),
+        surrogate=_surrogate(card.surrogate()),
     )
 
 
@@ -201,7 +214,13 @@ class ArcanaDeck:  # implements deck_types.Deck
             for back in sorted(deck.card_backs, key=lambda back: back.id)
             if back.image and os.path.splitext(os.fspath(back.image))[1] in RASTER_EXTENSIONS
         }
+        self._back_surrogates = {
+            back.id: surrogate
+            for back in deck.card_backs
+            if (surrogate := _surrogate(back.surrogate)) is not None
+        }
         self._default_back = deck.default_card_back or "classic"
+        self._is_surrogate_deck = deck.is_surrogate_deck()
         log.info("Loaded %s cards for deck: %s", len(self._cards), self._metadata.name)
 
     @property
@@ -237,6 +256,13 @@ class ArcanaDeck:  # implements deck_types.Deck
 
     def get_card_backs(self):
         return dict(self._backs), self._default_back
+
+    def get_card_back_surrogates(self) -> dict[str, Surrogate]:
+        return dict(self._back_surrogates)
+
+    @property
+    def is_surrogate_deck(self) -> bool:
+        return self._is_surrogate_deck
 
 
 def load_deck(path):

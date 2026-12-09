@@ -61,6 +61,7 @@ from tarot_canvas.ui.canvas.arc_popover import ARC_DEFAULTS, ArcPopover
 from tarot_canvas.ui.canvas.background_panel import COMMAND as BACKGROUND_COMMAND
 from tarot_canvas.ui.canvas.background_panel import BackgroundPanel
 from tarot_canvas.ui.canvas.detail import (
+    CARD_MAX_SIZE,
     DETAIL_SETTLE_MS,
     DETAIL_VISIBLE_MARGIN,
     card_unit_size,
@@ -108,6 +109,7 @@ from tarot_canvas.ui.commands import Scope, set_tooltip_with_keys
 from tarot_canvas.ui.icons import deck_icon
 from tarot_canvas.ui.library.decks.menu import add_deck_actions
 from tarot_canvas.ui.strings import CANVAS, MAIN_WINDOW, READINGS, SPREADS
+from tarot_canvas.ui.surrogate import face_pixmap, sized
 from tarot_canvas.ui.tabs.base_tab import BaseTab
 
 log = logging.getLogger(__name__)
@@ -841,8 +843,19 @@ class CanvasTab(BaseTab):
         self.place_card(mime, at=scene_pos)
 
     def make_card_item(self, card, deck, reversed, item_type=DraggableCardItem):
-        """An item_type for card, not yet on the canvas, or None if its art won't load."""
+        """An item_type for card, not yet on the canvas, or None if its art won't load.
+        A card with no art and a surrogate is its palette, with no sharper levels."""
         image_path = card.default_image()
+        surrogate = card.surrogate
+        if not image_path and surrogate is not None and surrogate.colours:
+            size = sized(CARD_MAX_SIZE, deck.metadata.aspect_ratio if deck else None)
+            return item_type(
+                face_pixmap(surrogate, size, 1.0, radius=0),
+                card,
+                self,
+                deck=deck,
+                reversed=reversed,
+            )
         if not image_path or not os.path.exists(image_path):
             log.warning("Card image not found: %s", image_path)
             return None
