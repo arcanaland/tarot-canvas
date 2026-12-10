@@ -36,24 +36,29 @@ devel-prod:
 devel-prod-fresh:
   @just flatpak devel-prod-fresh
 
+# Fetch the reference deck package
 [group('dev')]
-run:
+reference-deck:
+  uv run python scripts/fetch_reference_deck.py
+
+[group('dev')]
+run: reference-deck
   uv run tarot-canvas
 
 [group('dev')]
-test *ARGS:
+test *ARGS: reference-deck
   QT_QPA_PLATFORM=offscreen uv run pytest -n auto {{ARGS}}
 
 # Run the suite under coverage
 [group('dev')]
-coverage *ARGS:
+coverage *ARGS: reference-deck
   QT_QPA_PLATFORM=offscreen UV_PROJECT_ENVIRONMENT=.venv-3.14 COVERAGE_FILE=.coverage.suite \
     uv run --python 3.14 pytest -n auto --cov --cov-report= {{ARGS}}
   @just _coverage-report
 
 # Record a session of the real app under coverage
 [group('dev')]
-coverage-session:
+coverage-session: reference-deck
   UV_PROJECT_ENVIRONMENT=.venv-3.14 COVERAGE_FILE=.coverage.session \
     uv run --python 3.14 coverage run -m tarot_canvas.main
   @just _coverage-report
@@ -80,8 +85,8 @@ lint:
   #!/bin/bash
   set -euo pipefail
 
-  uv run ruff check tarot_canvas tests bench
-  uv run ruff format --check tarot_canvas tests bench
+  uv run ruff check tarot_canvas tests bench scripts packaging
+  uv run ruff format --check tarot_canvas tests bench scripts packaging
   uv run lint-imports
   ./scripts/slop-guard.sh
 
@@ -137,7 +142,7 @@ esoterica-bundle SOURCE TAG:
 
 [group('dev')]
 fmt:
-  uv run ruff format tarot_canvas tests bench
+  uv run ruff format tarot_canvas tests bench scripts packaging
 
 # The Breeze icons the Mac build carries, re-extracted from this commit
 breeze_icons := "7d402d46afbbdbb73cf70be1ec3ee2aee1771279"

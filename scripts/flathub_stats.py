@@ -118,7 +118,7 @@ def _align(cells: list[list[str]]) -> str:
 
 
 def format_summary(rows: list[Period]) -> str:
-    cells = [list(SUMMARY_COLUMNS) + [""]]
+    cells = [[*SUMMARY_COLUMNS, ""]]
     for period in rows:
         cells.append(
             [
