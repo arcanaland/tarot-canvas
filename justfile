@@ -39,7 +39,7 @@ devel-prod-fresh:
 # Fetch the reference deck package
 [group('dev')]
 reference-deck:
-  ./scripts/fetch-reference-deck.sh
+  uv run python scripts/fetch_reference_deck.py
 
 [group('dev')]
 run: reference-deck
@@ -85,8 +85,8 @@ lint:
   #!/bin/bash
   set -euo pipefail
 
-  uv run ruff check tarot_canvas tests bench
-  uv run ruff format --check tarot_canvas tests bench
+  uv run ruff check tarot_canvas tests bench scripts packaging
+  uv run ruff format --check tarot_canvas tests bench scripts packaging
   uv run lint-imports
   ./scripts/slop-guard.sh
 
@@ -142,7 +142,7 @@ esoterica-bundle SOURCE TAG:
 
 [group('dev')]
 fmt:
-  uv run ruff format tarot_canvas tests bench
+  uv run ruff format tarot_canvas tests bench scripts packaging
 
 # The Breeze icons the Mac build carries, re-extracted from this commit
 breeze_icons := "7d402d46afbbdbb73cf70be1ec3ee2aee1771279"

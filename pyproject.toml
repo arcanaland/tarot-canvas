@@ -169,3 +169,5 @@ ignore = ["E501"]  # ruff format owns line length
 # Their output is their interface; the app logs
 "bench/**" = ["T20"]
 "scripts/**" = ["T20"]
+"packaging/gen-devel-icon.py" = ["T20"]
+"packaging/pinned-deps.py" = ["T20"]

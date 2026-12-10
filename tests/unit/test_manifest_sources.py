@@ -1,6 +1,7 @@
 """The scripts that carry the manifest's sources to Flathub, and find the pinned deck in it."""
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ import tarot_canvas
 
 ROOT = Path(tarot_canvas.__file__).parent.parent
 PACKAGING = ROOT / "packaging"
-FETCH = ROOT / "scripts" / "fetch-reference-deck.sh"
+FETCH = ROOT / "scripts" / "fetch_reference_deck.py"
 
 BODY = """\
 app-id: land.arcana.TarotCanvas
@@ -113,11 +114,10 @@ def test_fetch_wants_exactly_one_pinned_deck(tmp_path: Path, copies: int, found:
     )
 
     result = subprocess.run(
-        ["bash", str(FETCH)],
+        [sys.executable, str(FETCH), "--manifest", str(manifest)],
         capture_output=True,
         text=True,
         check=False,
-        env={"PATH": "/usr/bin:/bin", "REFERENCE_DECK_MANIFEST": str(manifest)},
     )
 
     assert result.returncode != 0
