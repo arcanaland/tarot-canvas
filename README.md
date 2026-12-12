@@ -35,12 +35,11 @@ Requires `just` and `flatpak`.
 just flatpak deps
 just flatpak install
 flatpak run land.arcana.TarotCanvas
+```
 
 ### macOS
 
-Download the [latest release](https://github.com/arcanaland/tarot-canvas/releases/download/latest/tarot-canvas-latest.dmg) as a .dmg and install directly.
-
-```
+Download the [latest release](https://github.com/arcanaland/tarot-canvas/releases/latest/download/tarot-canvas-macos-arm64.dmg) as a .dmg and install as usual.
 
 ## AI Policy
 
