@@ -68,7 +68,7 @@
   -->
 
   <releases>
-    <release version="1.11.0" date="2026-12-10" type="development">
+    <release version="1.11.0" date="2026-12-12" type="stable">
       <description>
         <p>
           This version adds support for macOS (14+) on Apple Silicon.
