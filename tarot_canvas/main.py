@@ -25,6 +25,7 @@ from tarot_canvas.ui import typography
 from tarot_canvas.ui.main_window import MainWindow
 from tarot_canvas.ui.strings import MAIN_WINDOW, SETUP
 from tarot_canvas.ui.style.theme_manager import ThemeManager
+from tarot_canvas.ui.update_check import start_update_check
 from tarot_canvas.utils import crash_log
 from tarot_canvas.utils.bundle_name import set_bundle_name
 from tarot_canvas.utils.logger import configure_logging
@@ -192,6 +193,8 @@ def main():
     # Now that we have the reference deck, create and show main window
     main_window = MainWindow()
     main_window.show()
+    # Held for the session; it does nothing outside the Mac bundle
+    _update_check = start_update_check(main_window)
 
     # Process URI argument if provided
     process_uri_argument(app.arguments()[1:], main_window)

@@ -2,7 +2,7 @@
 
 # Tarot Canvas
 
-A digital home for your personal tarot collection on Linux.
+A digital home for your personal tarot collection on Linux and macOS.
 
 ![Main window of Tarot Canvas showing the Wheel of Fortune card](./packaging/screenshots/main-window.webp)
 
@@ -15,6 +15,9 @@ A digital home for your personal tarot collection on Linux.
 
 ## Installation
 
+
+### Linux
+
 The preferred installation method is via Flatpak from Flathub:
 
 <a href='https://flathub.org/en/apps/land.arcana.TarotCanvas'><img width='240' alt='Download on Flathub' src='https://flathub.org/assets/badges/flathub-badge-en.png'/></a>
@@ -24,7 +27,7 @@ flatpak install flathub land.arcana.TarotCanvas
 ```
 
 
-### From Source
+**From Source**
 
 Requires `just` and `flatpak`.
 
@@ -32,6 +35,11 @@ Requires `just` and `flatpak`.
 just flatpak deps
 just flatpak install
 flatpak run land.arcana.TarotCanvas
+
+### macOS
+
+Download the [latest release](https://github.com/arcanaland/tarot-canvas/releases/download/latest/tarot-canvas-latest.dmg) as a .dmg and install directly.
+
 ```
 
 ## AI Policy

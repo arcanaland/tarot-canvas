@@ -906,6 +906,16 @@ PALETTE = {
     "open": "Open",
 }
 
+# The Mac update screen
+UPDATES = {
+    "title": "Update Available",
+    "message": "A new version {latest} is available. You are running version {current}.",
+    "open_page": "Download Update",
+    "skip_version": "Skip This Version",
+    "later": "Later",
+    "check_at_startup": "Check for updates at startup",
+}
+
 # The card explorer
 EXPLORER = {
     "title": "Card Explorer",
