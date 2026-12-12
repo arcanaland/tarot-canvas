@@ -25,6 +25,7 @@ from tarot_canvas.ui import typography
 from tarot_canvas.ui.main_window import MainWindow
 from tarot_canvas.ui.strings import MAIN_WINDOW, SETUP
 from tarot_canvas.ui.style.theme_manager import ThemeManager
+from tarot_canvas.ui.update_check import start_update_check
 from tarot_canvas.utils import crash_log
 from tarot_canvas.utils.bundle_name import set_bundle_name
 from tarot_canvas.utils.logger import configure_logging
@@ -195,6 +196,9 @@ def main():
 
     # Process URI argument if provided
     process_uri_argument(app.arguments()[1:], main_window)
+
+    # check for updates if on Mac / Windows
+    _update_check = start_update_check(main_window)
 
     # Run the application event loop
     exit_code = app.exec()
