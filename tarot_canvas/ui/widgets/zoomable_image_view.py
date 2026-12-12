@@ -34,6 +34,7 @@ class ZoomableImageView(QGraphicsView):
         self._scene = QGraphicsScene(self)
         self.setScene(self._scene)
         self._pixmap_item = None
+        self._zoomable = True
         self._at_fit = True
         self._pan_button = None
         self._last_mouse_pos = None
@@ -51,10 +52,12 @@ class ZoomableImageView(QGraphicsView):
 
     # -- content ---------------------------------------------------------
 
-    def set_pixmap(self, pixmap):
-        """Show pixmap at fit. A null or missing pixmap clears the view."""
+    def set_pixmap(self, pixmap: QPixmap | None, zoomable: bool = True) -> None:
+        """Show pixmap at fit, held there unless zoomable. A null or missing pixmap clears
+        the view."""
         self._scene.clear()  # drops any previous item
         self._pixmap_item = None
+        self._zoomable = zoomable
         if pixmap is None or pixmap.isNull():
             self._scene.setSceneRect(QRectF())
             self.resetTransform()
@@ -70,6 +73,7 @@ class ZoomableImageView(QGraphicsView):
         """Show text in place of an image (no image available, load failure)."""
         self._scene.clear()
         self._pixmap_item = None
+        self._zoomable = True
         item = QGraphicsSimpleTextItem(text)
         item.setBrush(self.palette().windowText())
         self._scene.addItem(item)
@@ -80,6 +84,9 @@ class ZoomableImageView(QGraphicsView):
 
     def has_image(self):
         return self._pixmap_item is not None
+
+    def is_zoomable(self) -> bool:
+        return self.has_image() and self._zoomable
 
     def pixmap(self):
         return self._pixmap_item.pixmap() if self._pixmap_item else QPixmap()
@@ -109,7 +116,9 @@ class ZoomableImageView(QGraphicsView):
     def min_scale(self):
         return self.fit_scale()
 
-    def max_scale(self):
+    def max_scale(self) -> float:
+        if not self._zoomable:
+            return self.fit_scale()
         return max(self.fit_scale(), MAX_NATIVE_ZOOM * self.native_scale())
 
     def is_at_fit(self):
@@ -194,7 +203,9 @@ class ZoomableImageView(QGraphicsView):
         with self._anchored_to_center():
             self.zoom_to(self.native_scale())
 
-    def toggle_fit_and_native(self):
+    def toggle_fit_and_native(self) -> None:
+        if not self._zoomable:
+            return
         if self.is_at_fit():
             self.zoom_to(self.native_scale())
         else:
@@ -224,7 +235,7 @@ class ZoomableImageView(QGraphicsView):
 
     def wheelEvent(self, event):
         """Bare wheel zooms, anchored under the pointer."""
-        if not self._pixmap_item:
+        if not self.is_zoomable():
             return
         if event.angleDelta().y() > 0:
             self.zoom_by(WHEEL_ZOOM_FACTOR)

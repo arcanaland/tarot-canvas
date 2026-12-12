@@ -17,6 +17,14 @@ class CardImage:
 
 
 @dataclass(frozen=True, slots=True)
+class Surrogate:
+    """A face's palette, in file order; weights is empty when the file gives none"""
+
+    colours: tuple[str, ...]
+    weights: tuple[float, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Card:
     canonical_id: str
     kind: CardKind
@@ -29,6 +37,7 @@ class Card:
     position: int | None = None
     alt_text: str | None = None
     images: tuple[CardImage, ...] = ()
+    surrogate: Surrogate | None = None
 
     def default_image(self):
         return self.images[0].path if self.images else None
@@ -105,6 +114,7 @@ class DeckMetadata:
     origin: tuple[DeckOrigin, ...] = ()
     product_ids: tuple[DeckProductId, ...] = ()
     card_size_mm: DeckCardSize | None = None
+    aspect_ratio: float | None = None  # width / height
     related: tuple[DeckRelation, ...] = ()
     tags: tuple[str, ...] = ()
     links: tuple[DeckLink, ...] = ()
@@ -149,6 +159,11 @@ class Deck(typing.Protocol):
     def display_rank_name(self, rank_key: str) -> str: ...
 
     def get_card_backs(self) -> tuple[dict[str, str], str]: ...
+
+    def get_card_back_surrogates(self) -> dict[str, Surrogate]: ...
+
+    @property
+    def is_surrogate_deck(self) -> bool: ...
 
 
 class DeckLoadError(Exception):

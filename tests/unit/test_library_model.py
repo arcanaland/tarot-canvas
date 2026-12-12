@@ -60,6 +60,7 @@ def fake_deck(
     cards += [card(i, CardKind.MINOR) for i in range(minors)]
     return SimpleNamespace(
         root_path=path or f"/decks/{name}",
+        is_surrogate_deck=False,
         metadata=DeckMetadata(name=name, artist=author, identifier=identifier, **deck_fields),
         cards=tuple(cards),
         cards_of_kind=lambda kind: [c for c in cards if c.kind is kind],

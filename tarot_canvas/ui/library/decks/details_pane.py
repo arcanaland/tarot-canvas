@@ -14,11 +14,13 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from tarot_canvas.models.deck_types import Deck
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.catalog.downloads import DeckState
 from tarot_canvas.ui.covers.cache import CoverCache
 from tarot_canvas.ui.covers.ghost import paint_placeholder_well
 from tarot_canvas.ui.strings import LIBRARY, failure_text, license_as_written, license_name
+from tarot_canvas.ui.surrogate import cover_pixmap, has_row_cover, paint_row_banner
 from tarot_canvas.ui.widgets.cover_banner import (
     BANNER_PADDING,
     BANNER_SUBTEXT,
@@ -130,7 +132,7 @@ class DeckDetailsPane(QWidget):
 
         self._set_text(self.heading_label, details.name)
         self._set_text(self.artist_label, details.artist)
-        self.header.set_cover_path(details.cover_path)
+        self.header.set_cover(details.cover_path, details.deck)
         self._show_state(details)
 
         self._set_text(self.description_label, details.description)
@@ -255,7 +257,9 @@ class _Header(QWidget):
         super().__init__(parent)
         self._heading, self._subheading = heading, subheading
         self._path = None
+        self._deck = None
         self._on_banner = False
+        self._row_banner = False
         self._banner = CoverBanner(capacity=4)
         self.cover = CoverWidget(QSize(*units.cover_size(units.DENSITY_SMALL)))
 
@@ -278,12 +282,15 @@ class _Header(QWidget):
         row.addLayout(text, 1)
         self._apply_banner_text()
 
-    def set_cover_path(self, path):
-        if path == self._path:
+    def set_cover(self, path: str | None, deck: Deck | None = None) -> None:
+        """The cover's art, or for a surrogate deck with none, its colour row"""
+        if path == self._path and deck is self._deck:
             return
         self._path = path
-        self._on_banner = is_readable_cover(path)
-        self.cover.set_path(path)
+        self._deck = deck
+        self._row_banner = has_row_cover(deck, path)
+        self._on_banner = is_readable_cover(path) or self._row_banner
+        self.cover.set_path(path, deck)
         self._apply_banner_text()
         self.update()
 
@@ -307,7 +314,10 @@ class _Header(QWidget):
         rect = self.banner_rect()
         if not rect.isEmpty():
             painter = QPainter(self)
-            self._banner.paint(painter, rect, self._path, self.devicePixelRatioF())
+            if self._row_banner:
+                paint_row_banner(painter, rect, self._deck, self.devicePixelRatioF())
+            else:
+                self._banner.paint(painter, rect, self._path, self.devicePixelRatioF())
             painter.end()
         super().paintEvent(event)
 
@@ -318,18 +328,22 @@ class CoverWidget(QWidget):
     def __init__(self, size, parent=None):
         super().__init__(parent)
         self._path = None
+        self._deck = None
         self._cache = CoverCache(capacity=4)
         self.setFixedSize(size)
 
-    def set_path(self, path):
-        if path != self._path:
+    def set_path(self, path: str | None, deck: Deck | None = None) -> None:
+        if path != self._path or deck is not self._deck:
             self._path = path
+            self._deck = deck
             self.update()
 
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         pixmap = self._cache.get(self._path, self.size(), self.devicePixelRatioF())
+        if pixmap is None and has_row_cover(self._deck, self._path):
+            pixmap = cover_pixmap(self._deck, self.size(), self.devicePixelRatioF())
         if pixmap is None:
             paint_placeholder_well(painter, self.rect(), self.palette())
         else:

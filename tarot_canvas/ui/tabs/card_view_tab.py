@@ -3,7 +3,7 @@ import platform
 import random
 from functools import partial
 
-from PyQt6.QtCore import QEvent, Qt, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QEvent, QSize, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QIcon, QKeySequence, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
@@ -29,10 +29,14 @@ from tarot_canvas.ui.card_view.notes_tab import NotesTab
 from tarot_canvas.ui.card_view.overview_tab import OverviewTab
 from tarot_canvas.ui.commands import Scope, set_tooltip_with_keys
 from tarot_canvas.ui.strings import CARD_VIEW
+from tarot_canvas.ui.surrogate import face_pixmap, sized
 from tarot_canvas.ui.tabs.base_tab import BaseTab
 from tarot_canvas.ui.widgets.overlay_button import OverlayButton
 from tarot_canvas.ui.widgets.toast import Toast
 from tarot_canvas.ui.widgets.zoomable_image_view import ZoomableImageView
+
+# The box a surrogate face is drawn in before the view fits it
+SURROGATE_FACE_SIZE = QSize(1200, 1200)
 
 
 class CardViewTab(BaseTab):
@@ -229,13 +233,21 @@ class CardViewTab(BaseTab):
         # Its Undo goes with the tab
         self.notes_tab.commit_pending_delete()
 
-    def load_image(self):
-        """Load the card image into the zoomable view"""
+    def load_image(self) -> None:
+        """Load the card image into the zoomable view, or its surrogate, held at fit"""
         image = self.card.default_image() if self.card else None
+        surrogate = self.card.surrogate if self.card else None
         if image and os.path.exists(image):
             self.image_view.set_pixmap(QPixmap(image))
+        elif surrogate is not None and surrogate.colours:
+            size = sized(SURROGATE_FACE_SIZE, self.deck.metadata.aspect_ratio)
+            self.image_view.set_pixmap(face_pixmap(surrogate, size, 1.0, radius=0), zoomable=False)
         else:
             self.image_view.set_message(CARD_VIEW["no_image"])
+        self.card_bar.sync_surrogate(self.shows_surrogate())
+
+    def shows_surrogate(self) -> bool:
+        return self.image_view.has_image() and not self.image_view.is_zoomable()
 
     def setup_key_bindings(self):
         """Keys on the whole tab, then the ones only the art takes. The zoom keys are the

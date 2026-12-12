@@ -1,14 +1,17 @@
 import logging
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 from tarot_canvas.models.deck_types import CardKind
 from tarot_canvas.ui import typography
 from tarot_canvas.ui.strings import CARD_VIEW
+from tarot_canvas.ui.surrogate import face_pixmap, sized
 
 log = logging.getLogger(__name__)
+
+PREVIEW_SIZE = QSize(150, 250)
 
 
 class CardPreviewWidget(QFrame):
@@ -82,7 +85,14 @@ class CardPreviewWidget(QFrame):
         log.debug("Card type/suit: %s", card_type)
         self.type_label.setText(card_type)
 
-        if card.default_image():
+        if not card.default_image() and card.surrogate is not None and card.surrogate.colours:
+            ratio = deck.metadata.aspect_ratio if deck is not None else None
+            pixmap = face_pixmap(
+                card.surrogate, sized(PREVIEW_SIZE, ratio), self.devicePixelRatioF(), radius=0
+            )
+            self.image_label.setPixmap(pixmap)
+            self.image_label.setFixedSize(pixmap.deviceIndependentSize().toSize())
+        elif card.default_image():
             try:
                 image_path = card.default_image()
                 log.debug("Trying to load image from: %s", image_path)
@@ -91,8 +101,7 @@ class CardPreviewWidget(QFrame):
                 if not pixmap.isNull():
                     # Resize to fit in the preview
                     pixmap = pixmap.scaled(
-                        150,
-                        250,
+                        PREVIEW_SIZE,
                         Qt.AspectRatioMode.KeepAspectRatio,
                         Qt.TransformationMode.SmoothTransformation,
                     )

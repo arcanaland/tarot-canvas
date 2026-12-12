@@ -22,6 +22,7 @@ os.environ["XDG_CACHE_HOME"] = str(_TEST_HOME / ".cache")
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 MINIMAL_DECK_PATH = FIXTURES_DIR / "decks" / "minimal"
+SURROGATE_DECK_PATH = FIXTURES_DIR / "decks" / "thoth-surrogate"
 
 # Modules that bind `deck_library` at import time via
 # `from tarot_canvas.models.deck_library import deck_library`
@@ -335,6 +336,13 @@ def minimal_deck():
 
 
 @pytest.fixture
+def surrogate_deck():
+    from tarot_canvas.models.arcana_backend import load_deck
+
+    return load_deck(str(SURROGATE_DECK_PATH))
+
+
+@pytest.fixture
 def minimal_v1_deck():
     from tarot_canvas.models.arcana_backend import load_deck
 
@@ -388,6 +396,8 @@ def stub_deck_library(monkeypatch, minimal_deck):
         reference=lambda: minimal_deck,
         decks=lambda: [minimal_deck],
         rescan=lambda: None,
+        extras_for=lambda deck: (),
+        _shadow=lambda: None,
         path_key=DeckLibrary.path_key,
         _loaded={DeckLibrary.path_key(minimal_deck.root_path): minimal_deck},
         _scanned={},
