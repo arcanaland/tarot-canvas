@@ -1,7 +1,4 @@
-"""Whether a newer release is out: asked once per launch, by the Mac bundle only
-
-It offers the release's page and never downloads or installs anything.
-"""
+"""Update screen for macOS"""
 
 import json
 import logging
@@ -22,7 +19,6 @@ from tarot_canvas.ui.catalog.client import QtTransport
 from tarot_canvas.ui.strings import UPDATES
 from tarot_canvas.utils.path_helper import running_from_bundle
 
-# GitHub's latest release already leaves out drafts and prereleases
 LATEST_URL = "https://api.github.com/repos/arcanaland/tarot-canvas/releases/latest"
 RELEASE_PAGE = "https://github.com/arcanaland/tarot-canvas/releases/tag/{tag}"
 
@@ -54,19 +50,20 @@ class LatestRelease:
 def parse_version(text: str) -> Version | None:
     """A plain major.minor.patch, else None"""
     match = _VERSION.fullmatch(text)
+
     if match is None:
         return None
+
     major, minor, patch = (int(part) for part in match.groups())
     return major, minor, patch
 
 
 def parse_tag(tag: str) -> Version | None:
-    """A release tag's version: v and a major.minor.patch, else None"""
     return parse_version(tag[1:]) if tag.startswith("v") else None
 
 
 def parse_latest(body: bytes) -> LatestRelease | None:
-    """The release GitHub's latest-release reply names, if it has a tag this app can read"""
+    """The release GitHub's latest-release replys"""
     try:
         data: object = json.loads(body)
     except (ValueError, RecursionError):
@@ -80,9 +77,10 @@ def parse_latest(body: bytes) -> LatestRelease | None:
 
 
 def release_page(tag: str) -> str:
-    """The page for a release, built from its tag alone"""
+    """The page for a release"""
     if parse_tag(tag) is None:
         raise ValueError(f"not a release tag: {tag!r}")
+
     return RELEASE_PAGE.format(tag=tag)
 
 
@@ -91,8 +89,6 @@ def should_offer(latest: LatestRelease, current: Version | None, skipped: str) -
 
 
 class UpdateCheck(QObject):
-    """One request for the latest release, and the offer of its page if it is newer"""
-
     def __init__(self, window: QWidget, transport: Transport | None = None) -> None:
         super().__init__(window)
         self._window = window
@@ -108,17 +104,20 @@ class UpdateCheck(QObject):
     def _on_reply(
         self, status: int | None, body: bytes, _etag: str | None, error: str | None
     ) -> None:
-        # A reply can land once quitting has deleted the window, and this with it
+        # A reply can land once quitting has deleted the window
         if sip.isdeleted(self) or sip.isdeleted(self._window):
             return
+
         # A file:// reply has no status
         if error is not None or status not in (200, None):
             log.warning("update check %s: %s", self._url, error or f"HTTP {status}")
             return
+
         latest = parse_latest(body)
         if latest is None:
             log.warning("update check %s: no release tag in the reply", self._url)
             return
+
         skipped = get_skipped_update()
         if not should_offer(latest, parse_version(__version__), skipped):
             log.info(
@@ -144,7 +143,6 @@ class UpdateCheck(QObject):
         box.setEscapeButton(later)
         box.buttonClicked.connect(self._chosen)
         self.box = box
-        # A sheet on macOS, and no nested event loop
         box.open()
 
     def _chosen(self, button: QAbstractButton) -> None:
@@ -161,9 +159,11 @@ class UpdateCheck(QObject):
 
 
 def start_update_check(window: QWidget, transport: Transport | None = None) -> UpdateCheck | None:
-    """Ask once, from a bundled build with the check on; the caller keeps it alive"""
+    """If running Mac/Windows, we need to check for our own updates"""
     if not running_from_bundle() or not get_update_check():
         return None
+
     check = UpdateCheck(window, transport)
     check.start()
+
     return check

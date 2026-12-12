@@ -193,11 +193,12 @@ def main():
     # Now that we have the reference deck, create and show main window
     main_window = MainWindow()
     main_window.show()
-    # Held for the session; it does nothing outside the Mac bundle
-    _update_check = start_update_check(main_window)
 
     # Process URI argument if provided
     process_uri_argument(app.arguments()[1:], main_window)
+
+    # check for updates if on Mac / Windows
+    _update_check = start_update_check(main_window)
 
     # Run the application event loop
     exit_code = app.exec()

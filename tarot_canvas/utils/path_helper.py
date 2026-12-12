@@ -22,7 +22,7 @@ def _is_frozen() -> bool:
 
 
 def running_from_bundle() -> bool:
-    """Whether this is a frozen build (the Mac bundle); never uv run or the Flatpak"""
+    """Whether this is a frozen build (the Mac bundle)"""
     return _is_frozen()
 
 
