@@ -26,8 +26,12 @@ The preferred installation method is via Flatpak from Flathub:
 flatpak install flathub land.arcana.TarotCanvas
 ```
 
+### macOS
 
-**From Source**
+Download the [latest release](https://github.com/arcanaland/tarot-canvas/releases/latest/download/tarot-canvas-macos-arm64.dmg) as a .dmg and install as usual.
+
+
+### From Source
 
 Requires `just` and `flatpak`.
 
@@ -37,9 +41,6 @@ just flatpak install
 flatpak run land.arcana.TarotCanvas
 ```
 
-### macOS
-
-Download the [latest release](https://github.com/arcanaland/tarot-canvas/releases/latest/download/tarot-canvas-macos-arm64.dmg) as a .dmg and install as usual.
 
 ## AI Policy
 
