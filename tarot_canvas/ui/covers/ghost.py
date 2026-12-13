@@ -1,9 +1,9 @@
 """Covers for decks that aren't installed yet."""
 
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSizeF, Qt
-from PyQt6.QtGui import QColor, QGuiApplication, QIcon
+from PyQt6.QtGui import QColor, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
 
-from tarot_canvas.ui import units
+from tarot_canvas.ui import typography, units
 
 GHOST_OPACITY = 0.45
 
@@ -98,16 +98,42 @@ def paint_emblem(painter, cover, icon, palette, bottom=None):
     plate = QRect(0, 0, extent, extent)
     plate.moveBottomRight(QPoint(cover.right() - EMBLEM_MARGIN, bottom - EMBLEM_MARGIN))
     painter.save()
-    ground = QColor(palette.window().color())
-    ground.setAlpha(EMBLEM_PLATE_ALPHA)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(ground)
+    painter.setBrush(_plate_colour(palette))
     painter.drawEllipse(plate)
 
     extent = round(plate.width() * EMBLEM_GLYPH_FRACTION)
     glyph = QRect(0, 0, extent, extent)
     glyph.moveCenter(plate.center())
     icon.paint(painter, glyph)
+    painter.restore()
+
+
+def _plate_colour(palette: QPalette) -> QColor:
+    ground = QColor(palette.window().color())
+    ground.setAlpha(EMBLEM_PLATE_ALPHA)
+    return ground
+
+
+def paint_text_plate(painter: QPainter, cover: QRect, text: str, palette: QPalette) -> None:
+    """text on a plate in cover's bottom-left corner, level with the emblem's bottom"""
+    font = typography.font(typography.Role.SMALL)
+    metrics = QFontMetrics(font)
+    padding = units.SMALL_SPACING
+    room = cover.width() - 2 * EMBLEM_MARGIN - 2 * padding
+    if not text or room <= 0:
+        return
+    shown = metrics.elidedText(text, Qt.TextElideMode.ElideRight, room)
+    plate = QRect(0, 0, metrics.horizontalAdvance(shown) + 2 * padding, metrics.height())
+    plate.moveBottomLeft(QPoint(cover.left() + EMBLEM_MARGIN, cover.bottom() - EMBLEM_MARGIN))
+    radius = plate.height() / 2
+    painter.save()
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(_plate_colour(palette))
+    painter.drawRoundedRect(QRectF(plate), radius, radius)
+    painter.setFont(font)
+    painter.setPen(palette.windowText().color())
+    painter.drawText(plate, int(Qt.AlignmentFlag.AlignCenter), shown)
     painter.restore()
 
 

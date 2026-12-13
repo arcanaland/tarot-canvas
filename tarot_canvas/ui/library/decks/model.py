@@ -11,7 +11,7 @@ from PyQt6.QtCore import (
 
 from tarot_canvas.models import library_curation
 from tarot_canvas.models.catalog import available_entries
-from tarot_canvas.models.deck_types import CardKind
+from tarot_canvas.models.deck_types import CardKind, Deck
 from tarot_canvas.models.deck_writer import BACK
 from tarot_canvas.settings import get_recent_decks
 from tarot_canvas.ui.catalog.client import deck_catalog
@@ -20,6 +20,7 @@ from tarot_canvas.ui.library.decks.deck_metadata import pattern_label
 from tarot_canvas.ui.library.roles import (
     SORT_COUNT,
     SORT_NAME,
+    BadgeRole,
     CoverPathRole,
     SectionRole,
     SubtitleRole,
@@ -37,6 +38,7 @@ EntryRole = Qt.ItemDataRole.UserRole + 10
 HandmadeRole = Qt.ItemDataRole.UserRole + 11  # made in this app
 ShelfRole = Qt.ItemDataRole.UserRole + 12  # a cover's, or the one a heading heads
 ExpandedRole = Qt.ItemDataRole.UserRole + 13  # on a heading that folds, whether it is open
+MajorsOnlyRole = Qt.ItemDataRole.UserRole + 14  # an installed deck of major arcana alone
 
 # The grid's order, under every sort
 PINNED_SHELF, DECKS_SHELF, AVAILABLE_SHELF, HIDDEN_SHELF = range(4)
@@ -93,15 +95,10 @@ def filled_slots(deck):
     return filled
 
 
-def deck_subtitle(deck, abbreviated=False, handmade=False):
-    parts = [deck_author(deck)]
-    if is_majors_only(deck):
-        parts.append(LIBRARY["majors_short"] if abbreviated else LIBRARY["majors_only"])
-    if handmade:
-        placed, expected = fill_progress(deck)
-        parts.append(DECK_VIEW["fill_count"].format(placed=placed, expected=expected))
-
-    return " • ".join(parts)
+def fill_count(deck: Deck) -> str:
+    """How far a handmade deck is filled, as the grid and its tooltip say it"""
+    placed, expected = fill_progress(deck)
+    return DECK_VIEW["fill_count"].format(placed=placed, expected=expected)
 
 
 class DeckListModel(QAbstractListModel):
@@ -185,7 +182,11 @@ class DeckListModel(QAbstractListModel):
         if role == DeckRole:
             return deck
         if role == SubtitleRole:
-            return deck_subtitle(deck, handmade=handmade)
+            return deck_author(deck)
+        if role == BadgeRole:
+            return fill_count(deck) if handmade else None
+        if role == MajorsOnlyRole:
+            return is_majors_only(deck)
         if role == CoverPathRole:
             return deck_cover_path(deck)
         if role == AuthorRole:
@@ -198,10 +199,7 @@ class DeckListModel(QAbstractListModel):
             label = pattern_label(deck.metadata.pattern)
             return " ".join(filter(None, (deck.metadata.name, deck_author(deck), label)))
         if role == Qt.ItemDataRole.ToolTipRole:
-            lines = [deck.metadata.name, deck_subtitle(deck, handmade=handmade)]
-            if handmade:
-                lines.append(LIBRARY["handmade_tooltip"])
-            return "\n".join(lines)
+            return deck_tooltip(deck, handmade)
         if role == StateRole:
             return DeckState.INSTALLED
         if role == HandmadeRole:
@@ -254,6 +252,18 @@ class DeckListModel(QAbstractListModel):
         if role == ShelfRole:
             return AVAILABLE_SHELF
         return None
+
+
+def deck_tooltip(deck: Deck, handmade: bool) -> str:
+    """An installed deck's facts, one to a line"""
+    lines = [
+        deck.metadata.name,
+        deck_author(deck),
+        LIBRARY["majors_only"] if is_majors_only(deck) else None,
+        fill_count(deck) if handmade else None,
+        LIBRARY["handmade_tooltip"] if handmade else None,
+    ]
+    return "\n".join(line for line in lines if line)
 
 
 def _shelf(identifier, pins, hides):

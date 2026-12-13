@@ -3,12 +3,10 @@ from PyQt6.QtCore import QAbstractListModel, QModelIndex, Qt, pyqtSignal
 from tarot_canvas.models import notes as notes_model
 from tarot_canvas.ui.dates import relative_date_from_timestamp
 from tarot_canvas.ui.library.cards import card_cover_path, card_name
-from tarot_canvas.ui.library.roles import CoverPathRole, PreviewRole, SubtitleRole
+from tarot_canvas.ui.library.roles import BadgeRole, CoverPathRole, PreviewRole, SubtitleRole
 
 CardIdRole = Qt.ItemDataRole.UserRole + 11
 NoteRole = Qt.ItemDataRole.UserRole + 13
-
-SUBTITLE_SEPARATOR = " • "
 
 
 class NotesListModel(QAbstractListModel):
@@ -157,15 +155,22 @@ class NotesListModel(QAbstractListModel):
         if role == CoverPathRole:
             return card_cover_path(self._deck, note.card_id)
         if role == SubtitleRole:
-            return self._subtitle(note)
+            return self._card(note)
+        if role == BadgeRole:
+            return relative_date_from_timestamp(note.modified)
         if role == PreviewRole:
             return preview
         if role == Qt.ItemDataRole.ToolTipRole:
-            return f"{notes_model.label(note)}\n{self._subtitle(note)}"
+            lines = [
+                notes_model.label(note),
+                self._card(note),
+                relative_date_from_timestamp(note.modified),
+            ]
+            return "\n".join(line for line in lines if line)
         return None
 
-    def _subtitle(self, note):
-        date = relative_date_from_timestamp(note.modified)
+    def _card(self, note: notes_model.Note) -> str | None:
+        """The card's name, in the library-wide list; a card's own list has no subtitle"""
         if not self._card_in_subtitle:
-            return date
-        return SUBTITLE_SEPARATOR.join([card_name(self._deck, note.card_id), date])
+            return None
+        return card_name(self._deck, note.card_id)

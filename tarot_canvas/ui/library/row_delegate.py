@@ -1,8 +1,15 @@
 from dataclasses import dataclass, replace
 
 from PyQt6.QtCore import QEvent, QModelIndex, QPoint, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter
-from PyQt6.QtWidgets import QLineEdit, QStyle, QStyledItemDelegate, QToolTip
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
+from PyQt6.QtWidgets import (
+    QLineEdit,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QToolTip,
+    QWidget,
+)
 
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.commands import tooltip_with_keys
@@ -39,33 +46,70 @@ class RowButton:
 class NoteRowLayout:
     well: QRect
     title: QRect
-    subtitle: QRect
-    preview: QRect
+    subtitle: QRect  # null in a row without one
+    preview: QRect  # null in a row without one
     buttons: tuple  # a QRect per row button, in their order
     menu: QRect  # null without a menu button
+
+    def narrowed(self, width: int) -> "NoteRowLayout":
+        """The text lines with width and a gap taken off their trailing end"""
+
+        def narrow(rect: QRect) -> QRect:
+            if rect.isNull():
+                return rect
+            return rect.adjusted(0, 0, -(width + units.LARGE_SPACING), 0)
+
+        return replace(
+            self,
+            title=narrow(self.title),
+            subtitle=narrow(self.subtitle),
+            preview=narrow(self.preview),
+        )
+
+
+def paint_trailing(painter: QPainter, line: QRect, text: str, font: QFont, colour: QColor) -> int:
+    """text at line's trailing end, vertically centred; the width it took"""
+    width = QFontMetrics(font).horizontalAdvance(text)
+    painter.setFont(font)
+    painter.setPen(colour)
+    painter.drawText(line, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), text)
+    return width
+
+
+def muted_colour(palette: QPalette, selected: bool) -> QColor:
+    """A row's secondary text: its subtitle, and the facts that trail it"""
+    if selected:
+        colour = QColor(palette.highlightedText().color())
+        colour.setAlpha(SELECTED_SUBTITLE_ALPHA)
+        return colour
+    return palette.placeholderText().color()
 
 
 class NoteRowDelegate(QStyledItemDelegate):
     WELL_ASPECT = THUMBNAIL_ASPECT
+    # A badge in the subtitle's colour, rather than the title's
+    MUTED_BADGE = True
 
     # the row, and where on screen its menu should open
     menuRequested = pyqtSignal(QModelIndex, QPoint)
 
     def __init__(
         self,
-        parent=None,
-        cover_cache=None,
+        parent: QWidget | None = None,
+        cover_cache: CoverCache | None = None,
         *,
-        thumbnail=True,
-        menu_button=False,
-        menu_tooltip="",
-        reading=False,
-        buttons=(),
-        preview=True,
-    ):
+        thumbnail: bool = True,
+        menu_button: bool = False,
+        menu_tooltip: str = "",
+        reading: bool = False,
+        buttons: tuple[RowButton, ...] = (),
+        preview: bool = True,
+        subtitle: bool = True,
+    ) -> None:
         super().__init__(parent)
         self._reading = reading
         self._preview = preview
+        self._subtitle = subtitle
         self._cover_cache = cover_cache or CoverCache()
         self._thumbnail = thumbnail
         # The menu button, when there is one, comes last
@@ -82,11 +126,11 @@ class NoteRowDelegate(QStyledItemDelegate):
         title, small = self._fonts(option, False)
         return QFontMetrics(title).height(), QFontMetrics(small).height()
 
-    def _text_height(self, option):
+    def _text_height(self, option: QStyleOptionViewItem) -> int:
         title_height, small_height = self._line_heights(option)
-        return title_height + (2 if self._preview else 1) * small_height
+        return title_height + (int(self._subtitle) + int(self._preview)) * small_height
 
-    def _layout(self, option):
+    def _layout(self, option: QStyleOptionViewItem) -> NoteRowLayout:
         title_height, small_height = self._line_heights(option)
         text_height = self._text_height(option)
 
@@ -110,10 +154,11 @@ class NoteRowDelegate(QStyledItemDelegate):
 
         width = max(1, right - left)
         title = QRect(left, top, width, title_height)
-        subtitle = QRect(left, title.bottom() + 1, width, small_height)
-        preview = (
-            QRect(left, subtitle.bottom() + 1, width, small_height) if self._preview else QRect()
-        )
+        above = title
+        subtitle = QRect()
+        if self._subtitle:
+            subtitle = above = QRect(left, above.bottom() + 1, width, small_height)
+        preview = QRect(left, above.bottom() + 1, width, small_height) if self._preview else QRect()
         return NoteRowLayout(
             well=well,
             title=title,
@@ -126,7 +171,7 @@ class NoteRowDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
         return QSize(units.GRID_UNIT, self._text_height(option) + 2 * units.LARGE_SPACING)
 
-    def paint(self, painter, option, index):
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         if index.data(DimmedRole):
@@ -144,20 +189,19 @@ class NoteRowDelegate(QStyledItemDelegate):
             self._paint_well(painter, layout.well, palette, index)
 
         title_font, small_font = self._fonts(option, selected)
+        title_colour = palette.highlightedText().color() if selected else palette.text().color()
+        dim_colour = muted_colour(palette, selected)
         badge = index.data(BadgeRole)
         if badge:
-            layout = self._paint_badge(painter, layout, badge, small_font, palette, selected)
-        title_colour = palette.highlightedText().color() if selected else palette.text().color()
+            colour = dim_colour if self.MUTED_BADGE else title_colour
+            width = paint_trailing(painter, layout.title, badge, small_font, colour)
+            layout = layout.narrowed(width)
         _draw(
             painter, layout.title, index.data(Qt.ItemDataRole.DisplayRole), title_font, title_colour
         )
 
-        if selected:
-            dim_colour = QColor(palette.highlightedText().color())
-            dim_colour.setAlpha(SELECTED_SUBTITLE_ALPHA)
-        else:
-            dim_colour = palette.placeholderText().color()
-        _draw(painter, layout.subtitle, index.data(SubtitleRole), small_font, dim_colour)
+        if self._subtitle:
+            _draw(painter, layout.subtitle, index.data(SubtitleRole), small_font, dim_colour)
         if self._preview:
             _draw(painter, layout.preview, index.data(PreviewRole), small_font, dim_colour)
 
@@ -170,31 +214,6 @@ class NoteRowDelegate(QStyledItemDelegate):
             )
 
         painter.restore()
-
-    def _paint_badge(self, painter, layout, badge, font, palette, selected):
-        """badge at the text's trailing end, centred on the row; the layout its text keeps"""
-        width = QFontMetrics(font).horizontalAdvance(badge)
-        right = layout.title.right() + 1
-        rect = QRect(
-            right - width, layout.title.top(), width, layout.well.height() or layout.title.height()
-        )
-        painter.setFont(font)
-        painter.setPen(palette.highlightedText().color() if selected else palette.text().color())
-        painter.drawText(
-            rect, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), badge
-        )
-
-        def narrowed(text_rect):
-            if text_rect.isNull():
-                return text_rect
-            return text_rect.adjusted(0, 0, -(width + units.LARGE_SPACING), 0)
-
-        return replace(
-            layout,
-            title=narrowed(layout.title),
-            subtitle=narrowed(layout.subtitle),
-            preview=narrowed(layout.preview),
-        )
 
     # -- the row's buttons --------------------------------------------------
 

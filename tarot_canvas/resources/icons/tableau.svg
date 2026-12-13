@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Breeze's devices/16/input-dialpad (breeze-icons 7d402d46, LGPL-3.0, COPYING-ICONS in icons/breeze),
+       modified 2026-12-13: flipped top to bottom and its colour-scheme stylesheet dropped -->
+  <g fill="#000" fill-rule="evenodd" transform="matrix(1 0 0 -1 0 16)">
+    <path d="m3 1h2v2h-2z"/>
+    <path d="m7 1h2v2h-2z"/>
+    <path d="m11 1h2v2h-2z"/>
+    <path d="m3 5h2v2h-2z"/>
+    <path d="m7 5h2v2h-2z"/>
+    <path d="m11 5h2v2h-2z"/>
+    <path d="m3 9h2v2h-2z"/>
+    <path d="m7 9h2v2h-2z"/>
+    <path d="m11 9h2v2h-2z"/>
+    <path d="m7 13h2v2h-2z"/>
+  </g>
+</svg>

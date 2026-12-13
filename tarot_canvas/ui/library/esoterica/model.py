@@ -10,7 +10,7 @@ from tarot_canvas.models.library_curation import (
     set_esoterica_pin_order,
 )
 from tarot_canvas.ui.library.roles import PinnedRole, SectionRole, SubtitleRole
-from tarot_canvas.ui.strings import SPREADS, label_for, license_name
+from tarot_canvas.ui.strings import SPREADS, label_for
 
 KindRole = Qt.ItemDataRole.UserRole + 31
 NotReadRole = Qt.ItemDataRole.UserRole + 33
@@ -40,11 +40,9 @@ def meta_text(value):
     return None
 
 
-def byline(source):
-    """[meta].author verbatim and [meta].license by name, skipping either one that is empty"""
-    meta = source["meta"]
-    parts = [meta_text(meta.get("author")), license_name(meta_text(meta.get("license")))]
-    return label_for("joiner").join(part for part in parts if part)
+def byline(source: dict) -> str:
+    """[meta].author verbatim, or "" without one"""
+    return meta_text(source["meta"].get("author")) or ""
 
 
 def filled_count(states):

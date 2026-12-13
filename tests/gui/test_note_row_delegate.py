@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 from tarot_canvas.models.deck_types import Card, CardImage, CardKind
 from tarot_canvas.ui import units
 from tarot_canvas.ui.library.notes.model import NotesListModel
-from tarot_canvas.ui.library.row_delegate import NoteRowDelegate
+from tarot_canvas.ui.library.row_delegate import NoteRowDelegate, paint_trailing
 from tests.gui.test_library_delegate import write_card
 from tests.unit.test_notes_model import note
 
@@ -129,3 +129,70 @@ def test_the_rename_editor_covers_the_title(qtbot, qapp, tmp_path):
     assert editor.geometry().left() == title.left()
     assert editor.geometry().width() == title.width()
     assert editor.geometry().contains(title.center())
+
+
+def test_a_row_without_a_subtitle_moves_the_preview_up_and_is_a_line_shorter(qapp):
+    with_line = NoteRowDelegate(thumbnail=False)
+    without = NoteRowDelegate(thumbnail=False, subtitle=False)
+    option = make_option(qapp, with_line)
+    layout = with_line._layout(option)
+    bare = without._layout(option)
+
+    assert bare.subtitle.isNull()
+    assert bare.preview.top() == layout.subtitle.top()
+    assert with_line._text_height(option) - without._text_height(option) == (
+        layout.subtitle.height()
+    )
+
+
+def test_a_row_without_a_subtitle_or_preview_is_its_title(qapp):
+    delegate = NoteRowDelegate(thumbnail=False, subtitle=False, preview=False)
+    option = make_option(qapp, delegate)
+    layout = delegate._layout(option)
+
+    assert layout.subtitle.isNull()
+    assert layout.preview.isNull()
+    assert delegate._text_height(option) == layout.title.height()
+
+
+def test_a_badge_narrows_every_text_line_by_its_width_and_a_gap(qapp):
+    delegate = NoteRowDelegate(thumbnail=False)
+    layout = delegate._layout(make_option(qapp, delegate))
+    narrowed = layout.narrowed(40)
+
+    for before, after in (
+        (layout.title, narrowed.title),
+        (layout.subtitle, narrowed.subtitle),
+        (layout.preview, narrowed.preview),
+    ):
+        assert after.left() == before.left()
+        assert after.width() == before.width() - 40 - units.LARGE_SPACING
+
+
+def test_a_badge_leaves_an_absent_subtitle_absent(qapp):
+    delegate = NoteRowDelegate(thumbnail=False, subtitle=False)
+    narrowed = delegate._layout(make_option(qapp, delegate)).narrowed(40)
+
+    assert narrowed.subtitle.isNull()
+    assert not narrowed.preview.isNull()
+
+
+def test_the_badge_is_drawn_on_the_title_line(qapp):
+    line = QRect(0, 10, 200, 20)
+    image = QImage(240, 60, QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    width = paint_trailing(painter, line, "MMMM", qapp.font(), QColor("black"))
+    painter.end()
+
+    inked = [
+        (x, y)
+        for x in range(image.width())
+        for y in range(image.height())
+        if image.pixelColor(x, y).alpha()
+    ]
+    assert width > 0
+    assert inked
+    assert min(x for x, _ in inked) >= line.right() + 1 - width
+    assert max(x for x, _ in inked) <= line.right()
+    assert all(line.top() <= y <= line.bottom() for _, y in inked)

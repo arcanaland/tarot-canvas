@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtGui import QAction, QColor
-from PyQt6.QtWidgets import QApplication, QFormLayout
+from PyQt6.QtWidgets import QApplication, QFormLayout, QLabel
 
 from tarot_canvas.models.arcana_backend import load_deck
 from tarot_canvas.models.deck_types import Card, CardKind, DeckLink, DeckMetadata, DeckRelation
@@ -145,6 +145,19 @@ def test_the_pattern_fact_is_a_link_that_emits_its_identifier(qtbot):
     with qtbot.waitSignal(widget.identifier_activated) as blocker:
         widget.pattern_label.linkActivated.emit(RWS)
     assert blocker.args == [RWS]
+
+
+def test_each_fact_follows_its_own_icon_with_no_separator_between(qtbot):
+    widget = shown(qtbot, make_deck(related=(DeckRelation("pattern", RWS),)))
+    assert list(widget.fact_icons) == list(widget.facts)
+    for key, label in widget.facts.items():
+        icon = widget.fact_icons[key]
+        assert icon.parent() is label.parent()
+        assert icon.focusPolicy() == Qt.FocusPolicy.NoFocus
+        assert not icon.accessibleName()
+        assert icon.x() < label.x()
+    texts = [label.text() for label in widget.findChildren(QLabel)]
+    assert not any(text.strip() in ("·", "•") for text in texts)
 
 
 def test_an_unknown_pattern_is_not_a_fact(qtbot):

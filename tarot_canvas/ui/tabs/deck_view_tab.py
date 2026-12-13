@@ -1,5 +1,6 @@
 import logging
 import os
+from collections.abc import Callable
 
 from PyQt6.QtCore import QItemSelectionModel, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QIcon
@@ -43,7 +44,7 @@ from tarot_canvas.ui.deck_view.sections_view import SectionsView
 from tarot_canvas.ui.deck_view.selection_snapshot import SelectionSnapshot
 from tarot_canvas.ui.deck_view.tableau_model import TableauModel
 from tarot_canvas.ui.deck_view.tableau_view import TableauView
-from tarot_canvas.ui.icons import deck_icon
+from tarot_canvas.ui.icons import deck_icon, tableau_icon
 from tarot_canvas.ui.library.decks import header as deck_header
 from tarot_canvas.ui.library.decks.handmade_header import HandmadeDeckHeader
 from tarot_canvas.ui.library.decks.header import DeckHeader, DetailsForm
@@ -59,9 +60,9 @@ log = logging.getLogger(__name__)
 
 SECTION_MARGIN = deck_header.EDGE_MARGIN
 
-VIEW_ICONS = {
-    DECK_VIEW_MODE_SECTIONS: "view-list-icons",
-    DECK_VIEW_MODE_TABLEAU: "table",
+VIEW_ICONS: dict[str, Callable[[], QIcon]] = {
+    DECK_VIEW_MODE_SECTIONS: lambda: QIcon.fromTheme("view-list-icons"),
+    DECK_VIEW_MODE_TABLEAU: tableau_icon,
 }
 
 
@@ -300,7 +301,7 @@ class DeckViewTab(BaseTab):
         for mode in DECK_VIEW_MODES:
             name, tooltip = names[mode]
             button = QToolButton()
-            button.setIcon(QIcon.fromTheme(VIEW_ICONS[mode]))
+            button.setIcon(VIEW_ICONS[mode]())
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
             button.setCheckable(True)
             button.setAutoRaise(True)

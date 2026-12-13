@@ -21,12 +21,18 @@ CANVAS_ICON = "draw-rectangle"
 
 DECK_ICON = files("tarot_canvas.resources.icons").joinpath("deck.svg")
 ESOTERICA_VIEW_ICON = files("tarot_canvas.resources.icons").joinpath("esoterica.svg")
+TABLEAU_ICON = files("tarot_canvas.resources.icons").joinpath("tableau.svg")
 WELCOME_ICON = ESOTERICA_VIEW_ICON
 
 
 def deck_icon():
     """had to draw this one myself in inkscape :3"""
     return tinted_icon(DECK_ICON)
+
+
+def tableau_icon() -> QIcon:
+    """A deck laid out as a tableau: the majors' row above the suits' rows"""
+    return tinted_icon(TABLEAU_ICON)
 
 
 def welcome_icon():
