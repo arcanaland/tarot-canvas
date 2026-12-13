@@ -809,6 +809,7 @@ ABOUT = {
     "tab_about": "About",
     "tab_whats_new": "What's New",
     "tab_authors": "Authors",
+    "tab_credits": "Credits",
     "version": "Version {version}",
     "license": "{license} License",
     "report_bugs": "Please use {link} to report bugs.",
@@ -817,6 +818,8 @@ ABOUT = {
     "maintainer": "Maintainer",
     "email_tooltip": "Email {name} at {email}",
     "email_name": "Email {name}",
+    "game_icons": "Some icon assets provided by {link}.",
+    "mcelroy": "Divinatory Meanings by Mark McElroy {link}.",
 }
 
 # The log viewer

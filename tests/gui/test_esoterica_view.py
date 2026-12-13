@@ -134,13 +134,10 @@ def test_a_section_with_no_rows_has_no_heading(qtbot, roots):
     assert [kind for kind, _ in rows(page)] == [RowKind.SECTION, RowKind.SOURCE]
 
 
-def test_the_second_line_is_author_and_license_skipping_what_is_absent(page, roots):
-    joiner = label_for("joiner")
-
-    cc0 = "CC0 1.0 Universal"
-    assert row_of(page, "zeta notes").data(SubtitleRole) == f"Zed{joiner}{cc0}"
+def test_the_second_line_is_the_author_alone(page, roots):
+    assert row_of(page, "zeta notes").data(SubtitleRole) == "Zed"
     # The bundled copy, with no author, is shadowed; the user's copy has one
-    assert row_of(page, "Alpha Book").data(SubtitleRole) == f"Ann{joiner}{cc0}"
+    assert row_of(page, "Alpha Book").data(SubtitleRole) == "Ann"
 
 
 def test_an_unknown_license_shows_as_written(qtbot, roots):
@@ -148,7 +145,8 @@ def test_an_unknown_license_shows_as_written(qtbot, roots):
     page = EsotericaPage(EsotericaManager(roots))
     qtbot.addWidget(page)
 
-    assert row_of(page, "Odd").data(SubtitleRole) == "Ask me first"
+    # Not on the row, which carries the author alone
+    assert row_of(page, "Odd").data(SubtitleRole) == ""
     page.select("me/odd")
     assert page.details_pane.license_label.text() == "Ask me first"
 

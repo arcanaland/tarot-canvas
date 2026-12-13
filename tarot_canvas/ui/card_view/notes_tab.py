@@ -155,6 +155,7 @@ class NotesTab(QWidget):
             menu_button=True,
             menu_tooltip=notes_text("note_menu_tooltip"),
             reading=True,
+            subtitle=False,
         )
         self.row_delegate.menuRequested.connect(
             lambda index, pos: self.show_note_menu(self.path_at(index), pos)

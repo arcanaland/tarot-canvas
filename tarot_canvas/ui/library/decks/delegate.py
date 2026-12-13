@@ -1,19 +1,27 @@
 from dataclasses import dataclass
 
-from PyQt6.QtCore import QRect, QSize, Qt
+from PyQt6.QtCore import QModelIndex, QRect, QSize, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import QApplication, QStyle, QStyledItemDelegate, QStyleOption
 
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.catalog.downloads import DeckState
 from tarot_canvas.ui.covers.cache import CoverCache
-from tarot_canvas.ui.covers.ghost import paint_emblem, paint_ghost_cover, paint_placeholder_well
-from tarot_canvas.ui.library.decks.model import ExpandedRole, HandmadeRole, ProgressRole, StateRole
-from tarot_canvas.ui.library.roles import (
-    SELECTED_SUBTITLE_ALPHA,
-    CoverPathRole,
-    SubtitleRole,
+from tarot_canvas.ui.covers.ghost import (
+    paint_emblem,
+    paint_ghost_cover,
+    paint_placeholder_well,
 )
+from tarot_canvas.ui.icons import majors_icon
+from tarot_canvas.ui.library.decks.model import (
+    ExpandedRole,
+    HandmadeRole,
+    MajorsOnlyRole,
+    ProgressRole,
+    StateRole,
+)
+from tarot_canvas.ui.library.roles import CoverPathRole, SubtitleRole
+from tarot_canvas.ui.library.row_delegate import muted_colour
 from tarot_canvas.ui.library.section_row import is_section
 
 HOVER_ALPHA = 38  # ~15% Highlight behind a hovered cell
@@ -205,18 +213,17 @@ class DeckDelegate(QStyledItemDelegate):
         painter.fillRect(rule, rule_colour)
         return elided
 
-    def _paint_subtitle(self, painter, rect, palette, index, selected):
-        if selected:
-            subtitle_colour = QColor(palette.highlightedText().color())
-            subtitle_colour.setAlpha(SELECTED_SUBTITLE_ALPHA)
-        else:
-            subtitle_colour = palette.placeholderText().color()
+    def _paint_subtitle(
+        self,
+        painter: QPainter,
+        rect: QRect,
+        palette: QPalette,
+        index: QModelIndex,
+        selected: bool,
+    ) -> None:
+        colour = muted_colour(palette, selected)
         self._paint_line(
-            painter,
-            rect,
-            index.data(SubtitleRole) or "",
-            self.subtitle_font(),
-            subtitle_colour,
+            painter, rect, index.data(SubtitleRole) or "", self.subtitle_font(), colour
         )
 
     def _paint_background(self, painter, option, palette, selected, hovered):
@@ -245,6 +252,7 @@ class DeckDelegate(QStyledItemDelegate):
             if ghost:
                 self._paint_ghost(painter, well, QPixmap(), index, state, palette)
             self._paint_handmade(painter, well, palette, index)
+            self._paint_majors_only(painter, well, palette, index)
             return
 
         art = self._art_rect(well, pixmap)
@@ -257,12 +265,21 @@ class DeckDelegate(QStyledItemDelegate):
 
         self._paint_cover_border(painter, art, palette)
         self._paint_handmade(painter, art, palette, index)
+        self._paint_majors_only(painter, art, palette, index)
 
     @staticmethod
     def _paint_handmade(painter, cover, palette, index):
         """A deck made here"""
         if index.data(HandmadeRole):
             paint_emblem(painter, cover, QIcon.fromTheme("document-edit"), palette)
+
+    @staticmethod
+    def _paint_majors_only(
+        painter: QPainter, cover: QRect, palette: QPalette, index: QModelIndex
+    ) -> None:
+        """An installed deck of the major arcana alone"""
+        if index.data(MajorsOnlyRole):
+            paint_emblem(painter, cover, majors_icon(), palette, left=True)
 
     @staticmethod
     def _art_rect(well, pixmap):
@@ -305,7 +322,13 @@ class DeckDelegate(QStyledItemDelegate):
         )
 
     @staticmethod
-    def _paint_line(painter, rect, text, font, colour):
+    def _paint_line(
+        painter: QPainter,
+        rect: QRect,
+        text: str,
+        font: QFont,
+        colour: QColor,
+    ) -> None:
         painter.setFont(font)
         painter.setPen(colour)
         elided = QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, rect.width())

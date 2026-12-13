@@ -3,12 +3,14 @@
 from types import SimpleNamespace
 
 import pytest
+from PyQt6.QtCore import Qt
 
 from tarot_canvas.models import notes as notes_model
 from tarot_canvas.models.deck_types import Card, CardImage, CardKind
 from tarot_canvas.models.notes import Note
+from tarot_canvas.ui.dates import relative_date_from_timestamp
 from tarot_canvas.ui.library.notes.model import CardIdRole, NoteRole, NotesListModel
-from tarot_canvas.ui.library.roles import PreviewRole, SubtitleRole
+from tarot_canvas.ui.library.roles import BadgeRole, PreviewRole, SubtitleRole
 
 FOOL = "major_arcana.00"
 MAGICIAN = "major_arcana.01"
@@ -169,19 +171,24 @@ def test_the_preview_is_read_with_the_index_not_with_the_row(tmp_path, deck, mon
 # -- a card's own list ---------------------------------------------------
 
 
-def test_the_library_names_the_card_in_the_subtitle(tmp_path, deck):
+def test_the_library_subtitle_is_the_card_and_the_date_is_a_badge(tmp_path, deck):
     model = NotesListModel({FOOL: [note(tmp_path, FOOL, "One")]}, deck)
+    row = model.index(0, 0)
+    date = relative_date_from_timestamp(1_700_000_000.0)
 
-    assert model.index(0, 0).data(SubtitleRole).startswith("The Fool")
+    assert row.data(SubtitleRole) == "The Fool"
+    assert row.data(BadgeRole) == date
+    assert row.data(Qt.ItemDataRole.ToolTipRole) == f"One\nThe Fool\n{date}"
 
 
-def test_a_cards_own_list_leaves_the_card_out_of_the_subtitle(tmp_path, deck):
+def test_a_cards_own_list_has_no_subtitle_but_keeps_the_date(tmp_path, deck):
     model = NotesListModel({FOOL: [note(tmp_path, FOOL, "One")]}, deck, card_in_subtitle=False)
+    row = model.index(0, 0)
+    date = relative_date_from_timestamp(1_700_000_000.0)
 
-    subtitle = model.index(0, 0).data(SubtitleRole)
-
-    assert subtitle
-    assert "The Fool" not in subtitle
+    assert row.data(SubtitleRole) is None
+    assert row.data(BadgeRole) == date
+    assert row.data(Qt.ItemDataRole.ToolTipRole) == f"One\n{date}"
 
 
 def test_the_library_is_not_editable(tmp_path, deck):

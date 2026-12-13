@@ -64,7 +64,7 @@ class NoteRowsView(QListView):
         self.list_model = NotesListModel(
             parent=self, card_in_subtitle=False, stub_preview=notes_text("stub_note")
         )
-        self.row_delegate = NoteRowDelegate(self, thumbnail=False, reading=True)
+        self.row_delegate = NoteRowDelegate(self, thumbnail=False, reading=True, subtitle=False)
         typography.apply(self, typography.Role.BODY, reading=True)
         self.setModel(self.list_model)
         self.setItemDelegate(self.row_delegate)
