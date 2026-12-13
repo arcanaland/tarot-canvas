@@ -11,8 +11,8 @@ from tarot_canvas.ui.covers.ghost import (
     paint_emblem,
     paint_ghost_cover,
     paint_placeholder_well,
-    paint_text_plate,
 )
+from tarot_canvas.ui.icons import majors_icon
 from tarot_canvas.ui.library.decks.model import (
     ExpandedRole,
     HandmadeRole,
@@ -20,10 +20,9 @@ from tarot_canvas.ui.library.decks.model import (
     ProgressRole,
     StateRole,
 )
-from tarot_canvas.ui.library.roles import BadgeRole, CoverPathRole, SubtitleRole
-from tarot_canvas.ui.library.row_delegate import muted_colour, paint_trailing
+from tarot_canvas.ui.library.roles import CoverPathRole, SubtitleRole
+from tarot_canvas.ui.library.row_delegate import muted_colour
 from tarot_canvas.ui.library.section_row import is_section
-from tarot_canvas.ui.strings import LIBRARY
 
 HOVER_ALPHA = 38  # ~15% Highlight behind a hovered cell
 TEXT_FLAGS = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -222,18 +221,10 @@ class DeckDelegate(QStyledItemDelegate):
         index: QModelIndex,
         selected: bool,
     ) -> None:
-        """The author, centred; beside a badge, the author leads and the badge trails"""
         colour = muted_colour(palette, selected)
-        font = self.subtitle_font()
-        text = index.data(SubtitleRole) or ""
-        badge = index.data(BadgeRole)
-        if not badge:
-            self._paint_line(painter, rect, text, font, colour)
-            return
-        width = paint_trailing(painter, rect, badge, font, colour)
-        rest = rect.adjusted(0, 0, -(width + units.LARGE_SPACING), 0)
-        if rest.width() > 0:
-            self._paint_line(painter, rest, text, font, colour, Qt.AlignmentFlag.AlignLeft)
+        self._paint_line(
+            painter, rect, index.data(SubtitleRole) or "", self.subtitle_font(), colour
+        )
 
     def _paint_background(self, painter, option, palette, selected, hovered):
         if not (selected or hovered):
@@ -288,7 +279,7 @@ class DeckDelegate(QStyledItemDelegate):
     ) -> None:
         """An installed deck of the major arcana alone"""
         if index.data(MajorsOnlyRole):
-            paint_text_plate(painter, cover, LIBRARY["majors_short"], palette)
+            paint_emblem(painter, cover, majors_icon(), palette, left=True)
 
     @staticmethod
     def _art_rect(well, pixmap):
@@ -337,9 +328,10 @@ class DeckDelegate(QStyledItemDelegate):
         text: str,
         font: QFont,
         colour: QColor,
-        align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignHCenter,
     ) -> None:
         painter.setFont(font)
         painter.setPen(colour)
         elided = QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, rect.width())
-        painter.drawText(rect, int(align | Qt.AlignmentFlag.AlignVCenter), elided)
+        painter.drawText(
+            rect, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter), elided
+        )

@@ -497,7 +497,7 @@ class DeckHeader(HeaderFrame):
 
     @staticmethod
     def _fact_item(label: QLabel) -> tuple[QWidget, QLabel]:
-        """label after a decorative icon, and the icon's label; unbordered, unlike the tags"""
+        """label after a decorative icon, and the icon's label"""
         item = QWidget()
         layout = QHBoxLayout(item)
         layout.setContentsMargins(0, 0, 0, 0)

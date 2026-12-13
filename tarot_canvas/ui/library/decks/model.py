@@ -20,7 +20,6 @@ from tarot_canvas.ui.library.decks.deck_metadata import pattern_label
 from tarot_canvas.ui.library.roles import (
     SORT_COUNT,
     SORT_NAME,
-    BadgeRole,
     CoverPathRole,
     SectionRole,
     SubtitleRole,
@@ -183,8 +182,6 @@ class DeckListModel(QAbstractListModel):
             return deck
         if role == SubtitleRole:
             return deck_author(deck)
-        if role == BadgeRole:
-            return fill_count(deck) if handmade else None
         if role == MajorsOnlyRole:
             return is_majors_only(deck)
         if role == CoverPathRole:

@@ -22,6 +22,7 @@ CANVAS_ICON = "draw-rectangle"
 DECK_ICON = files("tarot_canvas.resources.icons").joinpath("deck.svg")
 ESOTERICA_VIEW_ICON = files("tarot_canvas.resources.icons").joinpath("esoterica.svg")
 TABLEAU_ICON = files("tarot_canvas.resources.icons").joinpath("tableau.svg")
+MAJORS_ICON = files("tarot_canvas.resources.icons").joinpath("crown.svg")
 WELCOME_ICON = ESOTERICA_VIEW_ICON
 
 
@@ -31,8 +32,13 @@ def deck_icon():
 
 
 def tableau_icon() -> QIcon:
-    """A deck laid out as a tableau: the majors' row above the suits' rows"""
+    """A deck laid out as a tableau (rotated icon from Breeze)"""
     return tinted_icon(TABLEAU_ICON)
+
+
+def majors_icon() -> QIcon:
+    """A deck of the major arcana alone"""
+    return tinted_icon(MAJORS_ICON)
 
 
 def welcome_icon():

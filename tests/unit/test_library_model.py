@@ -341,7 +341,7 @@ def test_a_handmade_decks_row_counts_its_progress(handmade_paths):
     count = DECK_VIEW["fill_count"].format(placed=1, expected=22)
 
     assert made.data(SubtitleRole) == "Me"
-    assert made.data(BadgeRole) == count
+    assert made.data(BadgeRole) is None
     assert made.data(CardCountRole) == 1
     assert made.data(Qt.ItemDataRole.ToolTipRole).splitlines() == [
         "Made",

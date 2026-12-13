@@ -38,6 +38,9 @@ LICENSE_URLS = {
 
 MAIL_ICON_NAMES = ("mail-message-new", "mail-send", "mail-message")
 
+GAME_ICONS_URL = "https://game-icons.net"
+MCELROY_URL = "https://www.markmcelroy.com/"
+
 # Space above each release after the first, in px
 RELEASE_SPACING = 24
 
@@ -80,6 +83,7 @@ class AboutDialog(QDialog):
         if self.about.releases:
             self.tabs.addTab(self._build_whats_new_tab(), ABOUT["tab_whats_new"])
         self.tabs.addTab(self._build_authors_tab(), ABOUT["tab_authors"])
+        self.tabs.addTab(self._build_credits_tab(), ABOUT["tab_credits"])
         layout.addWidget(self.tabs, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -188,6 +192,14 @@ class AboutDialog(QDialog):
 
         layout.addSpacing(8)
         self._add_rows(layout, [self._author_row(person) for person in self.about.authors])
+        layout.addStretch()
+        return page
+
+    def _build_credits_tab(self) -> QWidget:
+        """The artwork the app draws on from elsewhere"""
+        page, layout = self._page()
+        layout.addWidget(self._body_label(ABOUT["game_icons"].format(link=_link(GAME_ICONS_URL))))
+        layout.addWidget(self._body_label(ABOUT["mcelroy"].format(link=_link(MCELROY_URL))))
         layout.addStretch()
         return page
 
