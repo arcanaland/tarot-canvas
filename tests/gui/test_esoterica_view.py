@@ -522,7 +522,7 @@ def test_pattern_and_about_come_from_related(qtbot, roots):
     page.select("me/r")
 
     assert pane.pattern_label.text() == label_for("pattern.land.arcana/pattern/rider-waite-smith")
-    assert pane.about_label.text() == label_for("joiner").join(
+    assert pane.about_label.text() == "\n".join(
         ["Deck One", label_for("pattern.land.arcana/pattern/thoth")]
     )
 
@@ -556,7 +556,23 @@ def test_the_pane_lists_the_groups_a_source_writes_under(qtbot, roots):
 
     page.select("me/g")
 
-    assert page.details_pane.groups_label.text() == label_for("joiner").join(["suits.wands", "all"])
+    pane = page.details_pane
+    assert pane.groups_chips.tags == ("suits.wands", "all")
+    pane.set_source_file_open(True)
+    assert pane.groups_chips.isVisibleTo(pane)
+
+
+def test_a_source_with_no_groups_hides_the_groups_row(qtbot, roots):
+    write(roots[0], "notes.toml", ANNOTATES + FOOL, identifier="me/notes")
+    page = EsotericaPage(EsotericaManager(roots))
+    qtbot.addWidget(page)
+    pane = page.details_pane
+
+    page.select("me/notes")
+    pane.set_source_file_open(True)
+
+    assert pane.groups_chips.tags == ()
+    assert not pane.groups_chips.isVisibleTo(pane)
 
 
 def test_an_empty_form_label_hides_its_row(qtbot, roots, monkeypatch):

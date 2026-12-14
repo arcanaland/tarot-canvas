@@ -36,12 +36,13 @@ from tarot_canvas.settings import (
     set_esoterica_expanded,
     set_esoterica_hidden,
 )
-from tarot_canvas.ui import typography, units
+from tarot_canvas.ui import typography
 from tarot_canvas.ui.card_view.fold import Fold
 from tarot_canvas.ui.card_view.ghost_passages import GhostPassages
 from tarot_canvas.ui.metainfo import FALLBACK_URLS, load_about_data
 from tarot_canvas.ui.palette import muted_text, subtle_fill, with_text_colour
 from tarot_canvas.ui.passage_metrics import (
+    CREDIT_TO_LEAD,
     FOLD_INDENT,
     HEADER_TO_ROWS,
     HEADING_TO_BODY,
@@ -58,6 +59,7 @@ from tarot_canvas.ui.passage_metrics import (
 )
 from tarot_canvas.ui.strings import CARD_VIEW, label_for
 from tarot_canvas.ui.widgets.contextual_help import ContextualHelpButton
+from tarot_canvas.ui.widgets.credit import CreditPair
 from tarot_canvas.ui.widgets.placeholder_message import (
     ICON_SIZE,
     PlaceholderMessage,
@@ -115,12 +117,12 @@ def _italic(label):
     label.setFont(font)
 
 
-def _spelled(value):
-    """A value as TOML gave it"""
+def _spelled(value: object) -> str:
+    """A value as TOML gave it; an array's items one to a line"""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, tuple):
-        return label_for("joiner").join(_spelled(item) for item in value)
+        return "\n".join(_spelled(item) for item in value)
     return str(value)
 
 
@@ -147,9 +149,21 @@ def printed_heading(text):
     return label
 
 
-def line_row(value):
-    """One line of values, verbatim, such as keywords"""
+def line_row(value: object) -> QLabel:
+    """Values verbatim, an array's items one to a line, such as a correspondence's"""
     return _row_label(_spelled(value), Qt.TextFormat.PlainText)
+
+
+def _items(value: object) -> list[str]:
+    """Every item of value, nested arrays flattened, each as TOML gave it"""
+    if isinstance(value, tuple):
+        return [item for inner in value for item in _items(inner)]
+    return [_spelled(value)]
+
+
+def listed_row(value: object) -> QLabel:
+    """Values on one line between joiners, such as keywords"""
+    return _row_label(label_for("joiner").join(_items(value)), Qt.TextFormat.PlainText)
 
 
 LEAD_ROLES = (Role.EPITHET, Role.KEYWORDS)
@@ -177,7 +191,7 @@ def lead_of(reading, roles=LEAD_ROLES):
 
 def lead_row(entries):
     """A lead's values on one line, as a bold heading"""
-    label = line_row(tuple(entry.value for entry in entries))
+    label = listed_row(tuple(entry.value for entry in entries))
     return typography.apply(label, typography.Role.HEADING_2, primary=True, reading=True)
 
 
@@ -302,18 +316,6 @@ class Byline(QLabel):
         return QSize(max(width, hint.width()), hint.height())
 
 
-def byline_row(byline, *icons):
-    """The byline with the icons just after it"""
-    row = QHBoxLayout()
-    row.setContentsMargins(0, 0, 0, 0)
-    row.setSpacing(units.SMALL_SPACING)
-    row.addWidget(byline)
-    for icon in icons:
-        row.addWidget(icon)
-    row.addStretch(1)
-    return row
-
-
 class PassageWidget(QFrame):
     """Everything one source says about one card, in one frame.
 
@@ -347,9 +349,8 @@ class PassageWidget(QFrame):
         layout.setContentsMargins(PADDING, PADDING, PADDING, PADDING)
         layout.setSpacing(TITLE_TO_AUTHOR)
 
-        # Whose voice this is
-        credit = (reading.name, reading.author) if reading.author else (reading.name,)
-        self.source = Byline(label_for("joiner").join(credit))
+        # Whose voice this is: Author / Work, as an owner and a repository
+        self.source = Byline(reading.name)
         self.source.setTextFormat(Qt.TextFormat.PlainText)
         self.source.setWordWrap(True)
         typography.apply(self.source, typography.Role.SMALL, reading=True)
@@ -364,7 +365,10 @@ class PassageWidget(QFrame):
         self.reseated.setObjectName("reseated")
         draw_reseated_icon(self.reseated, reseated_note(reading, deck), self.source)
         icons = [self.to_source] if self.to_source else []
-        layout.addLayout(byline_row(self.source, *icons, self.reseated))
+        self.credit = CreditPair(
+            self.source, reading.author, *icons, self.reseated, reading=True, breadcrumb=True
+        )
+        layout.addWidget(self.credit)
 
         # The frame's heading: the author's own name for the card, or else the keywords
         own = list(reading.entries)
@@ -374,6 +378,7 @@ class PassageWidget(QFrame):
             if role is Role.KEYWORDS:
                 own.remove(entries[0])
             self.lead = lead_row(entries)
+            layout.addSpacing(CREDIT_TO_LEAD)
             layout.addWidget(self.lead)
 
         own = [entry for entry in own if entry.role is not Role.EPITHET or _is_reversed(entry)]
@@ -410,7 +415,7 @@ class PassageWidget(QFrame):
         elif upright == "affirmation":
             make_row = affirmation_row
         elif entry.role in (Role.KEYWORDS, Role.EPITHET):
-            make_row = line_row
+            make_row = listed_row
         else:
             make_row = prose_row
         return self._labelled(entry.key, lambda: make_row(entry.value))
@@ -420,9 +425,9 @@ class PassageWidget(QFrame):
         if _is_reversed(entry):
             return self._reversed_row(entry)
         if entry.role is Role.KEYWORDS:
-            return line_row(value)
+            return listed_row(value)
         if entry.role is Role.EPITHET:
-            label = line_row(value)
+            label = listed_row(value)
             _italic(label)
             return label
         if entry.key == "text":
@@ -534,7 +539,8 @@ class PassageWidget(QFrame):
     def _apply_colours(self):
         muted = muted_text(self.palette())
         headers = [fold.header for folds in self.folds.values() for fold in folds]
-        for label in [self.source, *self.headings, *headers]:
+        # The work keeps the text colour, against its muted author
+        for label in [*self.headings, *headers]:
             label.setPalette(_muted(label.palette(), muted))
         self._draw_to_source(muted)
 

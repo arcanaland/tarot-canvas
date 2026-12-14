@@ -200,7 +200,7 @@ def test_the_keywords_lead_with_their_source_under_them(qtbot, readings):
     tab = make_tab(qtbot, MAJOR)
 
     assert tab.headline.isVisible()
-    assert tab.lead.text() == "fortune · cycles · fate"
+    assert tab.lead.text() == "\u00a0⬦ ".join(["fortune", "cycles", "fate"])
     assert tab.lead.font() == typography.font(typography.Role.HEADING_2, primary=True)
     assert ">Mark McElroy</a>" in tab.headline_source.text()
     assert tab.headline_source.toolTip() == "A Guide to Tarot Card Meanings"
@@ -212,7 +212,7 @@ def test_keywords_beat_an_epithet_from_an_earlier_source(qtbot, readings):
     readings += [EPITHET_ONLY, MCELROY]
     tab = make_tab(qtbot, MAJOR)
 
-    assert tab.lead.text() == "fortune · cycles · fate"
+    assert tab.lead.text() == "\u00a0⬦ ".join(["fortune", "cycles", "fate"])
     assert ">Mark McElroy</a>" in tab.headline_source.text()
 
 
@@ -238,7 +238,7 @@ def test_the_headline_follows_the_sources_without_reopening_the_tab(qtbot, readi
     readings.append(MCELROY)
     esoterica_events().sources_changed.emit()
     assert tab.headline.isVisible()
-    assert tab.lead.text() == "fortune · cycles · fate"
+    assert tab.lead.text() == "\u00a0⬦ ".join(["fortune", "cycles", "fate"])
 
 
 def test_a_destroyed_tab_no_longer_follows_notes_or_sources(qtbot, readings):

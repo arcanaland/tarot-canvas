@@ -39,7 +39,12 @@ from tarot_canvas.ui.library.readings.model import (
     spatial_order,
 )
 from tarot_canvas.ui.library.readings.page import ReadingsPage
-from tarot_canvas.ui.library.roles import BadgeRole, PinnedRole, SubtitleRole
+from tarot_canvas.ui.library.roles import (
+    BadgeRole,
+    PinnedRole,
+    SubtitleBadgeRole,
+    SubtitleRole,
+)
 from tarot_canvas.ui.library.section_row import is_section
 from tarot_canvas.ui.main_window import MainWindow
 from tarot_canvas.ui.strings import READINGS, SPREADS
@@ -417,9 +422,10 @@ def test_the_pane_shows_the_question_date_numbered_cards_and_note(
     pane = page.details_pane
     names = [minimal_deck.find_card(card).display_name for card in (first, second)]
     assert pane.heading_label.text() == "Should I?"
-    assert pane.meta_label.text() == READINGS["library_meta"].format(
-        when=format_recent(local_qdatetime(NOW)), spread="Three ways"
-    )
+    assert pane.spread_label.text() == "Three ways"
+    assert pane.date_label.text() == format_qdatetime(local_qdatetime(NOW))
+    assert pane.facts.labelForField(pane.spread_label).text() == READINGS["pane_spread"]
+    assert pane.facts.labelForField(pane.date_label).text() == READINGS["pane_date"]
     assert pane.card_lines() == [
         card_row_text(CardRow(1, "", names[0], False)),
         card_row_text(CardRow(2, "", names[1], True)),
@@ -811,7 +817,7 @@ def row_for(page, question):
     )
 
 
-def test_a_rows_caption_says_when_and_which_spread(readings_base, page, minimal_deck):
+def test_a_rows_subtitle_is_its_spread_and_its_badge_is_when(readings_base, page, minimal_deck):
     card = minimal_deck.cards[0].canonical_id
     keep(
         readings_base,
@@ -824,20 +830,21 @@ def test_a_rows_caption_says_when_and_which_spread(readings_base, page, minimal_
     keep(readings_base, "2", NOW - timedelta(days=3), "Laid out", cards=[ReadingCard(id=card)])
     page.refresh()
 
-    today = local_qdatetime(NOW)
-    assert row_for(page, "Dealt").data(SubtitleRole) == READINGS["library_meta"].format(
-        when=format_recent(today), spread="Three ways"
-    )
+    dealt, laid_out = row_for(page, "Dealt"), row_for(page, "Laid out")
+    assert dealt.data(SubtitleRole) == "Three ways"
+    assert dealt.data(BadgeRole) == format_recent(local_qdatetime(NOW))
+    assert dealt.data(SubtitleBadgeRole) is None
+    assert laid_out.data(SubtitleRole) == READINGS["sandbox_canvas"]
     earlier = local_qdatetime(NOW - timedelta(days=3))
-    assert row_for(page, "Laid out").data(SubtitleRole) == READINGS["library_meta"].format(
-        when=format_recent(earlier), spread=READINGS["sandbox_canvas"]
-    )
+    assert laid_out.data(BadgeRole) == format_recent(earlier)
+    assert laid_out.data(SubtitleBadgeRole) is None
 
 
 def test_a_reading_still_being_dealt_says_how_far_and_resumes(mid_deal, page):
     page.refresh()
     index = first_reading(page)
-    assert index.data(BadgeRole) == READINGS["library_revealed"].format(turned=2, total=3)
+    assert index.data(SubtitleBadgeRole) == READINGS["library_revealed"].format(turned=2, total=3)
+    assert index.data(BadgeRole) == format_recent(local_qdatetime(NOW))
 
     menu = page.row_menu(index)
     assert menu.actions()[0].text() == READINGS["library_resume"]
@@ -845,9 +852,9 @@ def test_a_reading_still_being_dealt_says_how_far_and_resumes(mid_deal, page):
     assert page.details_pane.open_button.text() == READINGS["library_resume"]
 
 
-def test_a_finished_reading_has_no_badge_and_opens(three, page):
+def test_a_finished_reading_has_no_revealed_count_and_opens(three, page):
     index = first_reading(page)
-    assert index.data(BadgeRole) is None
+    assert index.data(SubtitleBadgeRole) is None
     page.list_view.clicked.emit(index)
     assert page.details_pane.open_button.text() == READINGS["library_open"]
 

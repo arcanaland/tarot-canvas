@@ -4,6 +4,7 @@ import pytest
 from PyQt6.QtCore import QCoreApplication, QEvent, QPoint, QRect, QSize, Qt
 from PyQt6.QtGui import QFontMetricsF, QIcon, QPalette, QPixmap
 from PyQt6.QtWidgets import (
+    QApplication,
     QFormLayout,
     QLabel,
     QProxyStyle,
@@ -34,6 +35,7 @@ from tarot_canvas.ui.card_view.esoterica_tab import (
 )
 from tarot_canvas.ui.palette import muted_text
 from tarot_canvas.ui.passage_metrics import (
+    CREDIT_TO_LEAD,
     HEADER_TO_ROWS,
     PADDING,
     TITLE_TO_AUTHOR,
@@ -49,6 +51,10 @@ CARD = Card(
 
 # Formats rather than labels; they keep their shipped values
 FORMATS = ("joiner", "count", "reversed_label")
+
+
+def listed(items):
+    return strings.label_for("joiner").join(items)
 
 
 @pytest.fixture(autouse=True)
@@ -124,10 +130,58 @@ def test_a_source_with_no_author_is_credited_by_name_alone(qtbot):
     assert labels(widget)[:-1] == ["my-notes"]
 
 
-def test_a_declared_author_shares_the_source_line(qtbot):
-    widget = make_widget(qtbot, essay("Example", "Jane Done", "Body."))
+def test_a_declared_author_leads_the_source_line_as_owner_and_work(qtbot):
+    widget = make_widget(qtbot, linked("Example", "Jane Done"))
+    show(qtbot, widget, 400, 300)
 
-    assert labels(widget)[:-1] == ["Example · Jane Done"]
+    author, source = widget.credit.author, widget.source
+    assert author.text() == "Jane Done /"
+    assert author.accessibleName() == "Jane Done"
+    assert author.foregroundRole() == QPalette.ColorRole.PlaceholderText
+    small = typography.font(typography.Role.SMALL, reading=True)
+    assert author.font().pointSizeF() == small.pointSizeF()
+    assert not author.font().italic()
+    assert widget.credit.title_beside()
+    assert author.geometry().right() < source.geometry().left()
+    # Level on the line, to the pixel the two labels' heights round to
+    assert abs(author.geometry().center().y() - source.geometry().center().y()) <= 1
+
+
+def test_only_the_work_in_the_source_line_opens_the_source(qtbot):
+    widget = make_widget(qtbot, linked("Example", "Jane Done"))
+    show(qtbot, widget, 400, 300)
+
+    assert widget.credit.author.cursor().shape() != Qt.CursorShape.PointingHandCursor
+    with qtbot.assertNotEmitted(widget.source_activated):
+        qtbot.mouseClick(widget.credit.author, Qt.MouseButton.LeftButton)
+    with qtbot.waitSignal(widget.source_activated):
+        qtbot.mouseClick(widget.source, Qt.MouseButton.LeftButton)
+
+
+def test_on_a_narrow_frame_the_work_takes_its_own_line_under_the_author(qtbot):
+    widget = make_widget(qtbot, essay("A rather long name for a source", "Jane Done", "Body."))
+    show(qtbot, widget, 400, 300)
+    author = widget.credit.author
+    narrow = author.fontMetrics().horizontalAdvance(author.text()) + 2 * PADDING + 60
+
+    widget.resize(narrow, 300)
+    qtbot.waitUntil(lambda: not widget.credit.title_beside())
+    # At its own height, so no spare height parts the lines
+    widget.resize(narrow, widget.heightForWidth(narrow))
+    QApplication.processEvents()
+
+    source = widget.source
+    assert source.y() - author.geometry().bottom() - 1 == TITLE_TO_AUTHOR
+    assert source.x() == author.x()
+
+    widget.resize(800, 300)
+    qtbot.waitUntil(widget.credit.title_beside)
+
+
+def test_a_source_with_no_author_has_no_author_line(qtbot):
+    widget = make_widget(qtbot, essay("my-notes", None, "Body."))
+
+    assert widget.credit.author is None
 
 
 def test_the_source_line_is_quiet_and_follows_the_palette(qtbot, theme_palette):
@@ -137,7 +191,8 @@ def test_the_source_line_is_quiet_and_follows_the_palette(qtbot, theme_palette):
 
     assert not widget.source.font().bold()
     assert widget.source.font().pointSizeF() < QLabel().font().pointSizeF()
-    assert text_colour(widget.source) == muted_text(theme_palette)
+    # The work in the text colour, against its muted author
+    assert text_colour(widget.source) != muted_text(theme_palette)
     assert widget.styleSheet() == ""
 
 
@@ -248,9 +303,9 @@ def test_source_and_lead_group_apart_from_the_body(qtbot):
     widget = make_widget(qtbot, reading)
     show(qtbot, widget, 400, 300)
 
-    source, lead, body = widget.source, widget.lead, widget.body
-    assert source.x() == widget.frameWidth() + PADDING
-    assert lead.y() - source.geometry().bottom() - 1 == TITLE_TO_AUTHOR
+    credit, lead, body = widget.credit, widget.lead, widget.body
+    assert credit.x() == widget.frameWidth() + PADDING
+    assert lead.y() - credit.geometry().bottom() - 1 == CREDIT_TO_LEAD
     assert body.y() - lead.geometry().bottom() - 1 == HEADER_TO_ROWS
 
 
@@ -366,7 +421,7 @@ def all_text(widget):
 def test_a_prose_only_source_looks_as_it_always_has(qtbot):
     widget = make_widget(qtbot, essay("Example", "Jane Done", "Body."))
 
-    assert labels(widget) == ["Example · Jane Done", body_html("Body.")]
+    assert labels(widget) == ["Jane Done /", "Example", body_html("Body.")]
     assert widget.body.text() == body_html("Body.")
     assert widget.lead is None
 
@@ -377,8 +432,9 @@ def test_with_every_label_empty_only_the_keywords_show_and_they_lead(qtbot, stub
     tab = make_tab(qtbot)
 
     (frame,) = tab.passage_widgets
-    assert labels(frame) == ["The Queen's Book · A. Writer", "intuition · care"]
-    assert frame.lead.text() == "intuition · care"
+    keywords = listed(["intuition", "care"])
+    assert labels(frame) == ["A. Writer /", "The Queen's Book", keywords]
+    assert frame.lead.text() == keywords
     assert frame.lead.font() == typography.font(typography.Role.HEADING_2, primary=True)
     assert frame.headings == []
 
@@ -409,14 +465,13 @@ def test_the_epithet_leads_and_the_keywords_follow_as_body_text(qtbot, theme_pal
     widget = make_widget(qtbot, reading)
     widget.setPalette(theme_palette)
 
-    assert labels(widget)[:3] == ["The Queen's Book · A. Writer", "The Dreamer", "intuition · care"]
+    keywords = listed(["intuition", "care"])
+    assert labels(widget)[:4] == ["A. Writer /", "The Queen's Book", "The Dreamer", keywords]
     assert widget.lead.text() == "The Dreamer"
     assert widget.lead.font() == typography.font(typography.Role.HEADING_2, primary=True)
     assert text_colour(widget.lead) != muted_text(theme_palette)
-    (keywords,) = (
-        label for label in widget.findChildren(QLabel) if label.text() == "intuition · care"
-    )
-    assert keywords.font() == widget.font()
+    (row,) = (label for label in widget.findChildren(QLabel) if label.text() == keywords)
+    assert row.font() == widget.font()
 
 
 def test_the_lead_is_the_frames_only_heading(qtbot):
@@ -522,7 +577,14 @@ def test_questions_are_spaced_apart_like_the_prose(qtbot):
 def test_correspondence_values_are_spelled_as_toml_spells_them():
     assert esoterica_tab._spelled(True) == "true"
     assert esoterica_tab._spelled(20) == "20"
-    assert esoterica_tab._spelled(("fire", 3)) == "fire · 3"
+    assert esoterica_tab._spelled(("fire", 3)) == "fire\n3"
+
+
+def test_an_array_value_is_one_item_to_a_line_and_keywords_are_one_list(qtbot):
+    assert esoterica_tab.line_row(("fire", "water")).text() == "fire\nwater"
+    assert esoterica_tab.listed_row((("fire", "water"), "air")).text() == listed(
+        ["fire", "water", "air"]
+    )
 
 
 def test_divination_is_its_own_block_after_the_symbols(qtbot, every_label):
@@ -646,7 +708,7 @@ def test_sources_keep_their_order_and_never_share_a_frame(qtbot, stub_manager, e
     for card in (CARD, QUEEN):
         tab.update_card_info(card)
 
-        assert [frame.source.text() for frame in tab.passage_widgets] == ["A · A. Writer", "B"]
+        assert [frame.source.text() for frame in tab.passage_widgets] == ["A", "B"]
         for frame in tab.passage_widgets:
             for text in frame.findChildren(QLabel):
                 frames, parent = 0, text
@@ -1399,7 +1461,7 @@ def test_a_source_with_an_identifier_has_a_plain_byline_and_an_arrow_after_it(qt
     widget = make_widget(qtbot, linked("Example", "Jane Done"))
 
     assert widget.source.textFormat() == Qt.TextFormat.PlainText
-    assert widget.source.text() == "Example · Jane Done"
+    assert widget.source.text() == "Example"
     assert widget.to_source is not None
     assert widget.to_source.autoRaise()
     assert widget.to_source.toolTip() == "Example"
@@ -1425,8 +1487,9 @@ def test_the_arrow_stays_shorter_than_the_line_when_the_capitals_would_make_it_f
 def test_the_arrow_comes_between_the_byline_and_the_reseated_icon(qtbot):
     widget = make_widget(qtbot, linked("Example", None))
 
-    row = widget.layout().itemAt(0).layout()
+    row = widget.credit.layout().itemAt(0).layout()
     order = [row.itemAt(i).widget() for i in range(row.count() - 1)]
+    assert widget.credit.author is None
     assert order == [widget.source, widget.to_source, widget.reseated]
 
 

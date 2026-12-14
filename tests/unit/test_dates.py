@@ -76,12 +76,37 @@ def test_the_weekday_is_stripped_from_whatever_the_locale_offers(qtbot):
     assert len(rendered) <= len(full)
 
 
-def test_a_moment_reads_as_its_long_date_and_its_short_time(qtbot):
-    moment = QDateTime(TODAY, QTime(15, 42))
-    text = format_qdatetime(moment)
+MOMENT = QDateTime(TODAY, QTime(15, 42, 37))
 
-    assert format_qdate(TODAY) in text
-    assert QLocale.system().toString(moment.time(), QLocale.FormatType.ShortFormat) in text
+
+@pytest.mark.parametrize("name", ["en_US", "de_DE", "ja_JP"])
+def test_a_moment_reads_without_its_weekday_seconds_zone_or_a_dot(qtbot, name):
+    locale = QLocale(name)
+    text = format_qdatetime(MOMENT, locale)
+
+    assert locale.monthName(TODAY.month()) in text or str(TODAY.month()) in text
+    assert "42" in text
+    assert "37" not in text
+    assert locale.dayName(TODAY.dayOfWeek()) not in text
+    zone = locale.toString(MOMENT, "tttt")
+    assert zone
+    assert zone not in text
+    assert "·" not in text
+
+
+def test_a_moment_keeps_the_locales_own_order_and_words(qtbot):
+    assert format_qdatetime(MOMENT, QLocale("de_DE")) == "21. September 2026 15:42"
+    assert format_qdatetime(MOMENT, QLocale("ja_JP")) == "2026年9月21日15時42分"
+
+
+def test_seconds_go_with_their_unit_and_a_shared_one_stays(qtbot):
+    # 's' marks the seconds alone; 'ч'. the whole time
+    assert format_qdatetime(MOMENT, QLocale("fr_CA")).endswith("15 h 42 min")
+    assert format_qdatetime(MOMENT, QLocale("bg_BG")).endswith("15:42 ч.")
+
+
+def test_a_moment_is_written_in_the_system_locale_by_default(qtbot):
+    assert format_qdatetime(MOMENT) == format_qdatetime(MOMENT, QLocale.system())
 
 
 def test_within_a_day_a_moment_reads_as_its_time_alone(qtbot):

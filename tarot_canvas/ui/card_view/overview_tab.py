@@ -13,7 +13,6 @@ from tarot_canvas.models.note_events import note_events
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.card_view.esoterica_tab import (
     Byline,
-    byline_row,
     draw_reseated_icon,
     lead_of,
     lead_row,
@@ -24,6 +23,7 @@ from tarot_canvas.ui.copy_menu import add_copy_menu
 from tarot_canvas.ui.palette import muted_text, with_text_colour
 from tarot_canvas.ui.passage_metrics import TITLE_TO_AUTHOR
 from tarot_canvas.ui.strings import CARD_VIEW
+from tarot_canvas.ui.widgets.credit import byline_row
 
 # Whose words head the Overview, in order of preference
 HEADLINE_ROLES = (Role.KEYWORDS, Role.EPITHET)

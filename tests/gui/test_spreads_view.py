@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from PyQt6.QtCore import QPointF, QSize, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter, QPalette, QPixmap
-from PyQt6.QtWidgets import QMenu, QMessageBox, QStyleOptionViewItem
+from PyQt6.QtWidgets import QLabel, QMenu, QMessageBox, QStyleOptionViewItem
 
 from tarot_canvas.models import spreads, staged_delete
 from tarot_canvas.models.deck_types import Card, CardKind
@@ -500,83 +500,114 @@ def test_the_pane_shows_the_spread_with_its_slots_in_number_order(page):
         "Whither",
     ]
     # The source comes last, as a credit under no heading
-    (credit,) = texts[7:]
-    assert "Jane · from a zine" in credit and 'href="https://example.org/a"' in credit
+    assert len(texts) == 7
+    (credit,) = pane.credits()
+    assert credit.pair.title.text() == '<a href="https://example.org/a">Jane</a>'
+    assert credit.pair.author is None
+    assert credit.note.text() == "from a zine"
 
 
-def credit_shown(qtbot, spreads_base, source):
-    store(spreads_base, 1, Spread(name="X", sources=(source,)))
+def credit_shown(qtbot, spreads_base, *sources):
+    store(spreads_base, 1, Spread(name="X", sources=sources))
     page = SpreadsPage()
     qtbot.addWidget(page)
     page._select_index(first_spread(page))
-    return shown_text(page)[-1]
+    credits = page.details_pane.credits()
+    return credits[0] if len(sources) == 1 else credits
 
 
-def test_a_source_names_its_author_then_its_work(qtbot, spreads_base):
+def test_a_source_is_its_work_over_its_author(qtbot, spreads_base):
     source = {"name": "Holistic Tarot", "author": "Benebell Wen", "publisher": "N"}
 
-    assert credit_shown(qtbot, spreads_base, source) == html.escape("Benebell Wen · Holistic Tarot")
+    credit = credit_shown(qtbot, spreads_base, source)
+
+    assert credit.pair.title.text() == "Holistic Tarot"
+    assert credit.pair.author.text() == "Benebell Wen"
+    assert credit.note is None and credit.address is None
 
 
-def test_a_source_s_year_follows_its_work(qtbot, spreads_base):
+def test_a_linked_source_links_its_work(qtbot, spreads_base):
+    source = {"name": "Holistic Tarot", "author": "B", "url": "https://example.org/h"}
+
+    credit = credit_shown(qtbot, spreads_base, source)
+
+    assert credit.pair.title.text() == '<a href="https://example.org/h">Holistic Tarot</a>'
+    assert credit.pair.title.openExternalLinks()
+    assert credit.address is None
+
+
+def test_a_source_s_year_follows_its_author(qtbot, spreads_base):
     source = {"name": "Holistic Tarot", "author": "Benebell Wen", "year": 2015}
 
-    work = SPREADS["source_year"].format(source="Holistic Tarot", year=2015)
-    assert credit_shown(qtbot, spreads_base, source) == html.escape(f"Benebell Wen · {work}")
+    credit = credit_shown(qtbot, spreads_base, source)
 
-
-def capitalised(text):
-    return text[:1].upper() + text[1:]
-
-
-def test_a_credit_says_what_was_taken_in_a_fixed_order(qtbot, spreads_base):
-    source = {"name": "Holistic Tarot", "author": "Benebell Wen", "took": ["layout", "positions"]}
-
-    taken = SPREADS["took_last_pair"].format(
-        rest=SPREADS["took_positions"], last=SPREADS["took_layout"]
+    assert credit.pair.title.text() == "Holistic Tarot"
+    assert credit.pair.author.text() == SPREADS["source_year"].format(
+        source="Benebell Wen", year=2015
     )
-    expected = SPREADS["source_took"].format(
-        taken=capitalised(taken), source="Benebell Wen · Holistic Tarot"
+
+
+def test_with_no_author_the_year_follows_the_work(qtbot, spreads_base):
+    credit = credit_shown(qtbot, spreads_base, {"name": "Holistic Tarot", "year": 2015})
+
+    assert credit.pair.title.text() == SPREADS["source_year"].format(
+        source="Holistic Tarot", year=2015
     )
-    assert credit_shown(qtbot, spreads_base, source) == html.escape(expected)
+    assert credit.pair.author is None
 
 
-def test_three_things_taken_are_listed_then_joined(qtbot, spreads_base):
-    source = {"author": "A", "took": ["words", "layout", "positions"]}
+def test_with_no_work_the_author_is_the_title(qtbot, spreads_base):
+    credit = credit_shown(qtbot, spreads_base, {"author": "A"})
 
-    rest = SPREADS["took_list_separator"].join([SPREADS["took_positions"], SPREADS["took_layout"]])
-    taken = SPREADS["took_last_pair"].format(rest=rest, last=SPREADS["took_words"])
-    expected = SPREADS["source_took"].format(taken=capitalised(taken), source="A")
-    assert credit_shown(qtbot, spreads_base, source) == html.escape(expected)
+    assert credit.pair.title.text() == "A"
+    assert credit.pair.author is None
 
 
-def test_the_note_follows_what_was_taken_from_whom(qtbot, spreads_base):
-    source = {"author": "A", "note": "p. 12", "took": ["layout"]}
+def test_the_note_follows_the_author_muted(qtbot, spreads_base):
+    credit = credit_shown(qtbot, spreads_base, {"author": "A", "note": "p. 12"})
+    column = credit.layout()
 
-    taken = SPREADS["source_took"].format(taken=capitalised(SPREADS["took_layout"]), source="A")
-    assert credit_shown(qtbot, spreads_base, source) == html.escape(f"{taken} · p. 12")
-
-
-@pytest.mark.parametrize("took", [[], ["drawing"], "layout", 3])
-def test_a_took_that_names_nothing_known_leaves_the_plain_credit(qtbot, spreads_base, took):
-    source = {"name": "Holistic Tarot", "author": "Benebell Wen", "took": took}
-
-    assert credit_shown(qtbot, spreads_base, source) == html.escape("Benebell Wen · Holistic Tarot")
+    assert column.indexOf(credit.note) > column.indexOf(credit.pair)
+    assert credit.note.text() == "p. 12"
+    assert credit.note.wordWrap()
+    assert credit.note.foregroundRole() == QPalette.ColorRole.PlaceholderText
 
 
-def test_what_was_taken_needs_someone_it_was_taken_from(qtbot, spreads_base):
-    source = {"note": "a zine", "took": ["layout"]}
+def test_what_was_taken_is_not_shown(qtbot, spreads_base):
+    source = {"name": "Holistic Tarot", "author": "B", "took": ["layout", "positions"]}
 
-    assert credit_shown(qtbot, spreads_base, source) == "a zine"
+    credit = credit_shown(qtbot, spreads_base, source)
+
+    assert not hasattr(credit, "took")
+    shown = [label.text() for label in credit.findChildren(QLabel)]
+    assert shown == ["Holistic Tarot", "B"]
 
 
-def test_a_source_is_a_small_dim_line(page):
+def test_an_address_that_is_not_a_link_is_its_own_line_after_the_note(qtbot, spreads_base):
+    source = {"author": "A", "note": "p. 12", "url": "a shop in Leeds"}
+
+    credit = credit_shown(qtbot, spreads_base, source)
+    column = credit.layout()
+
+    assert credit.address.text() == "a shop in Leeds"
+    assert column.indexOf(credit.address) > column.indexOf(credit.note)
+    assert credit.address.foregroundRole() == QPalette.ColorRole.PlaceholderText
+
+
+def test_each_source_is_its_own_block_in_order(qtbot, spreads_base):
+    credits = credit_shown(qtbot, spreads_base, {"author": "A"}, {"author": "B"})
+
+    assert [credit.pair.title.text() for credit in credits] == ["A", "B"]
+
+
+def test_a_source_is_small_and_its_author_dim(page):
     page._select_index(index_of(page, "Older"))
 
-    credit = page.details_pane.section_labels()[-1]
+    (credit,) = page.details_pane.credits()
     body = page.details_pane.section_labels()[1]
-    assert credit.font().pointSizeF() < body.font().pointSizeF()
-    assert credit.foregroundRole() == QPalette.ColorRole.PlaceholderText
+    assert credit.pair.title.font().pointSizeF() < body.font().pointSizeF()
+    assert credit.note.font().pointSizeF() < body.font().pointSizeF()
+    assert credit.note.foregroundRole() == QPalette.ColorRole.PlaceholderText
 
 
 def test_the_pane_draws_a_spread_beside_its_text(page):
@@ -608,7 +639,7 @@ def test_clearing_the_pane_clears_the_diagram(page):
 
 def test_showing_another_spread_leaves_none_of_the_last_on_screen(page):
     page._select_index(index_of(page, "Older"))
-    before = page.details_pane.section_labels()
+    before = page.details_pane.section_labels() + page.details_pane.credits()
 
     page._select_index(index_of(page, "Newer"))
 
@@ -627,9 +658,12 @@ def test_description_and_a_source_are_escaped(qtbot, spreads_base):
 
     page._select_index(first_spread(page))
 
-    description, source = shown_text(page)[1], shown_text(page)[-1]
+    description = shown_text(page)[1]
+    (credit,) = page.details_pane.credits()
     assert "<b>" not in description
-    assert "<i>" not in source and "not a link" in source and "href" not in source
+    assert credit.pair.title.text() == html.escape("<i>A</i>")
+    assert credit.address.textFormat() == Qt.TextFormat.PlainText
+    assert credit.address.text() == "not a link"
 
 
 def test_a_slot_with_no_label_or_meaning_is_only_its_number(qtbot, spreads_base):

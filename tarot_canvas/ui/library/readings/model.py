@@ -24,6 +24,7 @@ from tarot_canvas.ui.library.roles import (
     PinnedRole,
     PreviewRole,
     SectionRole,
+    SubtitleBadgeRole,
     SubtitleRole,
 )
 from tarot_canvas.ui.strings import READINGS, SPREADS
@@ -178,12 +179,15 @@ def revealed_text(row):
     return READINGS["library_revealed"].format(turned=turned, total=len(row.reading.cards))
 
 
-def meta_text(row):
-    """The row's and the pane's caption: when, then the spread or Sandbox Canvas"""
+def spread_text(row: ReadingRow) -> str:
+    """The spread the reading was dealt from, or Sandbox Canvas"""
     reading = row.reading
-    spread = READINGS["sandbox_canvas"] if is_sandbox(reading) else reading.spread.name
-    when = format_recent(local_qdatetime(reading.date))
-    return READINGS["library_meta"].format(when=when, spread=spread)
+    return READINGS["sandbox_canvas"] if is_sandbox(reading) else reading.spread.name
+
+
+def when_text(row: ReadingRow) -> str:
+    """When the reading was made: its time within a day, else its date"""
+    return format_recent(local_qdatetime(row.reading.date))
 
 
 def open_text(row):
@@ -413,8 +417,10 @@ class ReadingsListModel(QAbstractListModel):
         if role == Qt.ItemDataRole.EditRole:
             return row.reading.question
         if role == SubtitleRole:
-            return meta_text(row)
+            return spread_text(row)
         if role == BadgeRole:
+            return when_text(row)
+        if role == SubtitleBadgeRole:
             return revealed_text(row)
         if role == PreviewRole:
             return preview

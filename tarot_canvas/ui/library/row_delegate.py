@@ -21,6 +21,7 @@ from tarot_canvas.ui.library.roles import (
     CoverPathRole,
     DimmedRole,
     PreviewRole,
+    SubtitleBadgeRole,
     SubtitleRole,
 )
 
@@ -53,18 +54,22 @@ class NoteRowLayout:
 
     def narrowed(self, width: int) -> "NoteRowLayout":
         """The text lines with width and a gap taken off their trailing end"""
-
-        def narrow(rect: QRect) -> QRect:
-            if rect.isNull():
-                return rect
-            return rect.adjusted(0, 0, -(width + units.LARGE_SPACING), 0)
-
         return replace(
             self,
-            title=narrow(self.title),
-            subtitle=narrow(self.subtitle),
-            preview=narrow(self.preview),
+            title=_narrow(self.title, width),
+            subtitle=_narrow(self.subtitle, width),
+            preview=_narrow(self.preview, width),
         )
+
+    def subtitle_narrowed(self, width: int) -> "NoteRowLayout":
+        """The subtitle line alone with width and a gap taken off its trailing end"""
+        return replace(self, subtitle=_narrow(self.subtitle, width))
+
+
+def _narrow(rect: QRect, width: int) -> QRect:
+    if rect.isNull():
+        return rect
+    return rect.adjusted(0, 0, -(width + units.LARGE_SPACING), 0)
 
 
 def paint_trailing(painter: QPainter, line: QRect, text: str, font: QFont, colour: QColor) -> int:
@@ -87,8 +92,6 @@ def muted_colour(palette: QPalette, selected: bool) -> QColor:
 
 class NoteRowDelegate(QStyledItemDelegate):
     WELL_ASPECT = THUMBNAIL_ASPECT
-    # A badge in the subtitle's colour, rather than the title's
-    MUTED_BADGE = True
 
     # the row, and where on screen its menu should open
     menuRequested = pyqtSignal(QModelIndex, QPoint)
@@ -193,9 +196,14 @@ class NoteRowDelegate(QStyledItemDelegate):
         dim_colour = muted_colour(palette, selected)
         badge = index.data(BadgeRole)
         if badge:
-            colour = dim_colour if self.MUTED_BADGE else title_colour
-            width = paint_trailing(painter, layout.title, badge, small_font, colour)
+            width = paint_trailing(painter, layout.title, badge, small_font, dim_colour)
             layout = layout.narrowed(width)
+        subtitle_badge = index.data(SubtitleBadgeRole) if self._subtitle else None
+        if subtitle_badge:
+            width = paint_trailing(
+                painter, layout.subtitle, subtitle_badge, small_font, title_colour
+            )
+            layout = layout.subtitle_narrowed(width)
         _draw(
             painter, layout.title, index.data(Qt.ItemDataRole.DisplayRole), title_font, title_colour
         )

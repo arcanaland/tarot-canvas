@@ -29,10 +29,13 @@ def display_address(url):
     return url.split("://", 1)[-1].rstrip("/")
 
 
+def linked_html(text: str, url: str) -> str:
+    """`text` as a link to `url`"""
+    return f'<a href="{html.escape(url)}">{html.escape(text)}</a>'
+
+
 def link_html(text, urls):
     """`text`, if any, then one link per URL, a line each."""
     lines = [html.escape(text)] if text else []
-    lines += [
-        f'<a href="{html.escape(url)}">{html.escape(display_address(url))}</a>' for url in urls
-    ]
+    lines += [linked_html(display_address(url), url) for url in urls]
     return "<br>".join(lines)
