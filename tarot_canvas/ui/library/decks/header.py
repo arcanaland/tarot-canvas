@@ -8,7 +8,6 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QPushButton,
     QSizePolicy,
     QStyle,
@@ -26,6 +25,7 @@ from tarot_canvas.settings import (
 )
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.catalog.client import deck_catalog
+from tarot_canvas.ui.copy_menu import add_copy_menu
 from tarot_canvas.ui.icons import deck_icon
 from tarot_canvas.ui.library.decks.deck_cover import DeckCover
 from tarot_canvas.ui.library.decks.deck_metadata import (
@@ -244,7 +244,7 @@ class DetailsForm(QWidget):
             if value == identifier:
                 # Drawn as declared, so a near miss can be read character by character
                 typography.apply(field, typography.Role.BODY, fixed=True)
-            _copy_menu(field, identifier)
+            add_copy_menu(field, lambda: identifier)
             return field
 
         urls = links_for(key, metadata)
@@ -290,18 +290,6 @@ def is_linkable(identifier, decks, entries):
     if found.kind == PATTERN:
         return bool(pattern_label(identifier))
     return found.deck is not None or found.entry is not None
-
-
-def _copy_menu(label, text):
-    """A context menu on `label` whose one item copies all of `text`"""
-    label.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-
-    def show(pos):
-        menu = QMenu(label)
-        menu.addAction(DECK_VIEW["copy_identifier"], lambda: QApplication.clipboard().setText(text))
-        menu.exec(label.mapToGlobal(pos))
-
-    label.customContextMenuRequested.connect(show)
 
 
 class ElidedLabel(QLabel):
