@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from PyQt6.QtCore import QRectF, QSize, Qt
 from PyQt6.QtGui import QFontMetrics, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import QSizePolicy, QWidget
@@ -25,10 +27,16 @@ class TagChips(QWidget):
 
     def __init__(self, tags, measure, parent=None):
         super().__init__(parent)
-        self.tags = tuple(tags)
+        self.tags = ()
         self._measure = max(1, measure)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+        self.set_tags(tags)
+
+    def set_tags(self, tags: Iterable[str]) -> None:
+        self.tags = tuple(tags)
         self.setAccessibleName(", ".join(self.tags))
+        self.updateGeometry()
+        self.update()
 
     # -- geometry ---------------------------------------------------------
 
@@ -94,3 +102,12 @@ class TagChips(QWidget):
                     text,
                 )
         painter.end()
+
+
+def wrapping_chips(tags: Iterable[str], measure: int) -> TagChips:
+    """Chips that wrap to the width they are given and stand as tall as their rows"""
+    chips = TagChips(tags, measure)
+    policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    policy.setHeightForWidth(True)
+    chips.setSizePolicy(policy)
+    return chips
