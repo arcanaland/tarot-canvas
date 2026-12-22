@@ -199,8 +199,6 @@ def notes_text(key):
 
 # Esoterica, in a card view and in the Library
 ESOTERICA = {
-    # Between keywords, epithets and other facts on one line; the no-break space keeps the star
-    # at the end of a wrapped line, as a comma would be, never at the start of the next
     "joiner": "\u00a0⬦ ",
     # Passages
     "text": "Commentary",

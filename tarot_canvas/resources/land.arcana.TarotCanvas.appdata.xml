@@ -60,7 +60,7 @@
 
 
   <releases>
-    <release version="1.11.1" date="2026-12-xx" type="development">
+    <release version="1.11.1" date="2026-12-22" type="development">
         <ul>
           <li>Adding support for metadata-only and palette-only tarot decks.</li>
           <li>Fixed names for the pip cards of the Marseille deck.</li>
