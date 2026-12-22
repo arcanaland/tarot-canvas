@@ -30,7 +30,6 @@ def display_address(url):
 
 
 def linked_html(text: str, url: str) -> str:
-    """`text` as a link to `url`"""
     return f'<a href="{html.escape(url)}">{html.escape(text)}</a>'
 
 

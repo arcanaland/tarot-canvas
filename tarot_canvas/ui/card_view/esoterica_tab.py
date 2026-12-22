@@ -119,11 +119,13 @@ def _italic(label):
 
 def _spelled(value: object) -> str:
     """A value as TOML gave it; an array's items one to a line"""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, tuple):
-        return "\n".join(_spelled(item) for item in value)
-    return str(value)
+    match value:
+        case bool():
+            return "true" if value else "false"
+        case tuple():
+            return "\n".join(_spelled(item) for item in value)
+        case _:
+            return str(value)
 
 
 def _row_label(text, text_format):
@@ -154,15 +156,16 @@ def line_row(value: object) -> QLabel:
     return _row_label(_spelled(value), Qt.TextFormat.PlainText)
 
 
-def _items(value: object) -> list[str]:
-    """Every item of value, nested arrays flattened, each as TOML gave it"""
-    if isinstance(value, tuple):
-        return [item for inner in value for item in _items(inner)]
-    return [_spelled(value)]
-
-
 def listed_row(value: object) -> QLabel:
     """Values on one line between joiners, such as keywords"""
+
+    def _items(value: object) -> list[str]:
+        match value:
+            case tuple():
+                return [item for inner in value for item in _items(inner)]
+            case _:
+                return [_spelled(value)]
+
     return _row_label(label_for("joiner").join(_items(value)), Qt.TextFormat.PlainText)
 
 
@@ -197,7 +200,11 @@ def lead_row(entries):
 
 def list_row(value):
     """Each string a bullet, such as a source's questions"""
-    items = value if isinstance(value, tuple) else (value,)
+    match value:
+        case tuple():
+            items = value
+        case _:
+            items = (value,)
     bullets = "".join(
         f'<li style="margin-top: {LIST_ITEM_GAP if i else 0}px; {line_height_css()}">'
         f"{html.escape(_spelled(item))}</li>"

@@ -80,8 +80,7 @@ def _muted(label: QLabel) -> QLabel:
 
 
 class SourceCredit(QWidget):
-    """One source: its work, linked, over its author; its note; an address
-    that isn't a link. A credit, not a section, so small and mostly muted"""
+    """For a credits for a source such as the author"""
 
     def __init__(self, credit: Credit, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -94,14 +93,15 @@ class SourceCredit(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(units.SMALL_SPACING)
 
-        # The work over its author; with no work named, the author is the title
         title, author = (credit.name, credit.author) if credit.name else (credit.author, "")
         if credit.year:
             if author:
                 author = SPREADS["source_year"].format(source=author, year=credit.year)
             elif title:
                 title = SPREADS["source_year"].format(source=title, year=credit.year)
+
         link = credit.url if is_link(credit.url) else None
+
         if title or link:
             if title and link:
                 text = linked_html(title, link)
@@ -116,6 +116,7 @@ class SourceCredit(QWidget):
         if credit.note:
             self.note = _muted(pane_text(credit.note))
             column.addWidget(self.note)
+
         if credit.url and link is None:
             self.address = _muted(pane_text(credit.url))
             column.addWidget(self.address)

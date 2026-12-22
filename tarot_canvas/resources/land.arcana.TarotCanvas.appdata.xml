@@ -58,16 +58,15 @@
     </screenshot>
   </screenshots>
 
-  <!--
-    <release version="1.11.1" date="2026-12-xx" type="development">
-        <p>Other minor changes include:</p>
-        <ul>
-          <li>Add support for metadata-only and palette-only tarot decks.</li>
-          <li>Fix names for the pip cards of the Marseille deck.</li>
-        </ul>
-  -->
 
   <releases>
+    <release version="1.11.1" date="2026-12-xx" type="development">
+        <ul>
+          <li>Adding support for metadata-only and palette-only tarot decks.</li>
+          <li>Fixed names for the pip cards of the Marseille deck.</li>
+          <li>Reworked a few UI elements where facts were joined as strings.</li>
+        </ul>
+    </release>
     <release version="1.11.0" date="2026-12-12" type="stable">
       <description>
         <p>

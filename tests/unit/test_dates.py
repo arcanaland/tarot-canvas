@@ -94,15 +94,9 @@ def test_a_moment_reads_without_its_weekday_seconds_zone_or_a_dot(qtbot, name):
     assert "·" not in text
 
 
-def test_a_moment_keeps_the_locales_own_order_and_words(qtbot):
+def test_a_moment_reads_as_its_long_date_then_its_short_time(qtbot):
     assert format_qdatetime(MOMENT, QLocale("de_DE")) == "21. September 2026 15:42"
-    assert format_qdatetime(MOMENT, QLocale("ja_JP")) == "2026年9月21日15時42分"
-
-
-def test_seconds_go_with_their_unit_and_a_shared_one_stays(qtbot):
-    # 's' marks the seconds alone; 'ч'. the whole time
-    assert format_qdatetime(MOMENT, QLocale("fr_CA")).endswith("15 h 42 min")
-    assert format_qdatetime(MOMENT, QLocale("bg_BG")).endswith("15:42 ч.")
+    assert format_qdatetime(MOMENT, QLocale("ja_JP")) == "2026年9月21日 15:42"
 
 
 def test_a_moment_is_written_in_the_system_locale_by_default(qtbot):

@@ -1,4 +1,4 @@
-"""A credit: what a work is called, and who made it"""
+"""Credit for a tarot deck or book"""
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPalette, QResizeEvent
@@ -10,7 +10,7 @@ from tarot_canvas.ui.widgets.pane_text import pane_text
 
 
 def byline_row(byline: QLabel, *icons: QWidget) -> QHBoxLayout:
-    """The byline with the icons just after it"""
+    """The byline with icons"""
     row = QHBoxLayout()
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(units.SMALL_SPACING)
@@ -26,13 +26,7 @@ OWNER_SEPARATOR = " /"
 
 
 class CreditPair(QWidget):
-    """A title and its author: the title a label the caller made, with any icons just after it,
-    and the author, when there is one, small and muted.
-
-    Stacked, the author is under the title, as the HIG's title and subtitle. As a breadcrumb,
-    the author leads the title's line, `Author / Title`, and the title moves onto a line of its
-    own under the author only when the line is too narrow for both.
-    """
+    """A title and its author"""
 
     def __init__(
         self,
@@ -46,11 +40,11 @@ class CreditPair(QWidget):
         super().__init__(parent)
         self.title = title
         self.author: QLabel | None = None
+
         if author:
             text = f"{author}{OWNER_SEPARATOR}" if breadcrumb else author
             self.author = typography.apply(pane_text(text), typography.Role.SMALL, reading=reading)
             self.author.setForegroundRole(QPalette.ColorRole.PlaceholderText)
-            # Read as the name, not as "slash"
             self.author.setAccessibleName(author)
 
         self._breadcrumb = breadcrumb and self.author is not None
@@ -61,7 +55,6 @@ class CreditPair(QWidget):
             self._grid.setVerticalSpacing(TITLE_TO_AUTHOR)
             self._grid.setColumnStretch(1, 1)
             self._title_row = byline_row(title, *beside)
-            # One line, so its width is its name's
             self.author.setWordWrap(False)
             self._beside = False
             self._place(beside=True)
@@ -70,10 +63,10 @@ class CreditPair(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(TITLE_TO_AUTHOR)
+
         if beside:
             column.addLayout(byline_row(title, *beside))
         else:
-            # Alone, a wrapping title takes the whole width rather than its guess at one
             column.addWidget(title)
         if self.author is not None:
             column.addWidget(self.author)
@@ -95,9 +88,11 @@ class CreditPair(QWidget):
     def _place(self, beside: bool) -> None:
         if beside == self._beside:
             return
+
         self._beside = beside
         self._grid.removeWidget(self.author)
         self._grid.removeItem(self._title_row)
+
         if beside:
             self._grid.addWidget(self.author, 0, 0, Qt.AlignmentFlag.AlignVCenter)
             self._grid.addLayout(self._title_row, 0, 1)

@@ -1,5 +1,3 @@
-import re
-
 from PyQt6.QtCore import QDate, QDateTime, QLocale, Qt
 
 from tarot_canvas.ui.strings import DATES
@@ -9,32 +7,11 @@ SECONDS_PER_DAY = 24 * 60 * 60
 
 WEEKDAY_PATTERNS = ("dddd, ", ", dddd", "dddd ", " dddd", "dddd")
 
-# A pattern's quoted literals, which hold text rather than fields
-QUOTED = re.compile(r"('[^']*')")
-# Seconds set off by a space with a quoted unit after them, as ss 's' in Canadian French
-SECONDS_WITH_QUOTED_UNIT = re.compile(r"\s+s{1,2}\s?'[^']*'")
-# Seconds written with a unit after them, as 秒, 초 or วินาที, go with it and the space before
-SECONDS_WITH_UNIT = re.compile(r"\s*s{1,2}\s?[^\x00-\x7f\s']+")
-# Otherwise with the separator before them, as the : in h:mm:ss
-SECONDS = re.compile(r"[^A-Za-z\s']?s{1,2}(?![A-Za-z])")
-# With what sets it off: the space, a comma or brackets
-TIME_ZONE = re.compile(r"[\s,(\[]*t+[)\]]?")
-SPACES = re.compile(r"(\s)\s+")
-
 
 def _without_weekday(pattern: str) -> str:
     for weekday in WEEKDAY_PATTERNS:
         pattern = pattern.replace(weekday, "")
     return pattern
-
-
-def _without_seconds_or_zone(pattern: str) -> str:
-    """pattern with no seconds and no time zone, its quoted literals untouched"""
-    parts = QUOTED.split(SECONDS_WITH_QUOTED_UNIT.sub("", pattern))
-    for number in range(0, len(parts), 2):
-        part = SECONDS.sub("", SECONDS_WITH_UNIT.sub("", parts[number]))
-        parts[number] = SPACES.sub(r"\1", TIME_ZONE.sub("", part))
-    return "".join(parts).strip()
 
 
 def format_qdate(date):
@@ -46,13 +23,15 @@ def format_qdate(date):
 
 
 def format_qdatetime(datetime: QDateTime, locale: QLocale | None = None) -> str:
-    """`datetime` in the locale's long form, without the weekday, the seconds or the time zone
+    """`datetime` as the locale's long date, without the weekday, then its short time
 
     The locale is the system's unless one is given.
     """
     locale = QLocale.system() if locale is None else locale
-    pattern = locale.dateTimeFormat(QLocale.FormatType.LongFormat)
-    return locale.toString(datetime, _without_seconds_or_zone(_without_weekday(pattern)))
+    date_pattern = _without_weekday(locale.dateFormat(QLocale.FormatType.LongFormat)).strip()
+    date = locale.toString(datetime.date(), date_pattern)
+    time = locale.toString(datetime.time(), QLocale.FormatType.ShortFormat)
+    return f"{date} {time}"
 
 
 def format_recent(datetime, now=None):
