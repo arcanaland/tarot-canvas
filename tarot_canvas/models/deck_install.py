@@ -5,6 +5,7 @@ TODO: This will eventually be replaced by libarcana.
 
 import enum
 import errno
+import logging
 import os
 import shutil
 import tempfile
@@ -18,10 +19,16 @@ from tarot_canvas.models.deck_container import (
     unpack_container,
 )
 
+log = logging.getLogger(__name__)
+
+PREVIOUS_SUFFIX = ".previous"
+PARTIAL_SUFFIX = ".partial"
+
 
 class InstallReason(enum.Enum):
     DESTINATION_EXISTS = "destination exists"
     FILESYSTEM = "staging and destination are on different filesystems"
+    NOT_A_FOLDER = "not a folder"
 
 
 class InstallError(Exception):
@@ -117,9 +124,55 @@ def _rename(staged, dest):
         raise
 
 
-def _copy_across(staged, dest):
-    """Copy staged beside dest under a hidden name the library skips, then rename it into place"""
-    partial = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", suffix=".partial", dir=dest.parent))
+def replace_deck(staged: Path, dest: Path) -> None:
+    """Swap the deck at dest for the one at staged; on failure both stay where they were"""
+    if dest.is_symlink() or not dest.is_dir():
+        raise InstallError(InstallReason.NOT_A_FOLDER, str(dest))
+
+    previous = dest.with_name(f".{dest.name}{PREVIOUS_SUFFIX}")
+    aside = _partial_beside(dest)
+    fresh = aside / "new"
+    try:
+        _bring(staged, fresh)
+        os.rename(dest, previous)
+        try:
+            os.rename(fresh, dest)
+        except BaseException:
+            os.rename(previous, dest)
+            raise
+    except BaseException:
+        if not staged.exists():
+            os.rename(fresh, staged)
+        shutil.rmtree(aside, ignore_errors=True)
+        raise
+
+    shutil.rmtree(staged, ignore_errors=True)
+    try:
+        # Renamed first, so a half-deleted copy is never taken for one to restore
+        os.rename(previous, aside / "old")
+        shutil.rmtree(aside)
+    except OSError as e:
+        log.warning("Could not delete the replaced copy of %s: %s", dest, e)
+
+
+def _bring(staged: Path, fresh: Path) -> None:
+    """Move staged to fresh, or copy it when they're on different filesystems"""
+    try:
+        os.rename(staged, fresh)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        shutil.copytree(staged, fresh)
+
+
+def _partial_beside(dest: Path) -> Path:
+    """A new folder beside dest under a hidden name the library skips"""
+    return Path(tempfile.mkdtemp(prefix=f".{dest.name}.", suffix=PARTIAL_SUFFIX, dir=dest.parent))
+
+
+def _copy_across(staged: Path, dest: Path) -> None:
+    """Copy staged beside dest, then rename it into place"""
+    partial = _partial_beside(dest)
     try:
         shutil.copytree(staged, partial, dirs_exist_ok=True)
         try:

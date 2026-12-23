@@ -16,6 +16,7 @@ from tarot_canvas.models.catalog import (
     parse_index,
     parse_version,
     read_index,
+    update_for,
 )
 from tarot_canvas.models.deck_types import DeckMetadata
 
@@ -255,6 +256,45 @@ def test_a_record_is_a_copy_of_the_entry_it_names(decks_root):
     deck_installs.record("mine", AQUATIC.identifier, "2.0")
     assert is_installed(AQUATIC, deck(identifier=AQUATIC.identifier, path=decks_root / "mine"))
     assert not is_installed(RWS, deck(identifier=AQUATIC.identifier, path=decks_root / "mine"))
+
+
+# --- update_for ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("recorded", "published", "updates"),
+    [
+        ("1.0", "1.1", True),
+        ("1.9", "1.10", True),
+        ("1.1", "1.1", False),
+        ("1.2", "1.1", False),
+        ("1.0", "1.1-beta", False),
+        ("one", "1.1", False),
+    ],
+)
+def test_an_update_is_a_newer_version_than_the_record(decks_root, recorded, published, updates):
+    (entry,) = parse_index(index(raw_entry(version=published)))
+    deck_installs.record("mine", entry.identifier, recorded)
+
+    found = update_for(deck(identifier=entry.identifier, path=decks_root / "mine"), [RWS, entry])
+
+    assert found == (entry if updates else None)
+
+
+def test_an_unrecorded_deck_has_no_update(decks_root):
+    assert update_for(deck(AQUATIC.identifier, decks_root / AQUATIC.slug), [AQUATIC]) is None
+
+
+def test_a_folder_that_now_holds_another_deck_has_no_update(decks_root):
+    deck_installs.record("mine", AQUATIC.identifier, "1.0")
+    assert update_for(deck(RWS.identifier, decks_root / "mine"), [AQUATIC, RWS]) is None
+
+
+@pytest.mark.parametrize("identifier", ["org.example/deck/x", "land.arcana.private/deck/x"])
+def test_another_publishers_deck_has_no_update(decks_root, identifier):
+    (entry,) = parse_index(index(raw_entry(identifier=identifier)))
+    deck_installs.record("x", identifier, "1.0")
+    assert update_for(deck(identifier, decks_root / "x"), [entry]) is None
 
 
 # --- parse_version ---------------------------------------------------------------

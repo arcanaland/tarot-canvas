@@ -14,6 +14,7 @@ from tarot_canvas.models.deck_install import (
     install_dir_name,
     install_local,
     open_local,
+    replace_deck,
 )
 from tests.unit.test_deck_container import build, conformant, patch_central
 
@@ -218,3 +219,90 @@ def test_opening_a_rejected_container_leaves_nothing_behind(tmp_path, places):
         open_local(container, staging)
 
     assert list(staging.iterdir()) == []
+
+
+# --- replace_deck ----------------------------------------------------------------
+
+
+@pytest.fixture
+def swap(places):
+    """(staged, dest), a new copy waiting and an old one installed."""
+    root, staging = places
+    staged, dest = staging / "waiting", root / "x"
+    for folder, text in ((staged, "new"), (dest, "old")):
+        folder.mkdir(parents=True)
+        (folder / "deck.toml").write_text(text)
+    return staged, dest
+
+
+def text(folder):
+    return (folder / "deck.toml").read_text()
+
+
+@pytest.mark.parametrize("cross_device", [False, True])
+def test_replacing_a_deck_leaves_only_the_new_one(swap, monkeypatch, cross_device):
+    staged, dest = swap
+    (dest / "only-in-old").write_text("")
+    if cross_device:
+        exdev_from(staged.parent, monkeypatch)
+
+    replace_deck(staged, dest)
+
+    assert [p.name for p in dest.iterdir()] == ["deck.toml"]
+    assert text(dest) == "new"
+    assert [p.name for p in dest.parent.iterdir()] == ["x"]
+    assert not staged.exists()
+
+
+@pytest.mark.parametrize("cross_device", [False, True])
+def test_a_failed_replace_leaves_both_copies(swap, monkeypatch, cross_device):
+    staged, dest = swap
+    if cross_device:
+        exdev_from(staged.parent, monkeypatch)
+    rename = os.rename
+
+    def refuse(src, dst):
+        if Path(dst) == dest and Path(src).name == "new":
+            raise OSError(errno.EIO, os.strerror(errno.EIO))
+        rename(src, dst)
+
+    monkeypatch.setattr(deck_install.os, "rename", refuse)
+    with pytest.raises(OSError):
+        replace_deck(staged, dest)
+
+    assert (text(staged), text(dest)) == ("new", "old")
+    assert [p.name for p in dest.parent.iterdir()] == ["x"]
+
+
+def test_a_replaced_copy_that_cannot_be_deleted_is_not_a_failure(swap, monkeypatch):
+    staged, dest = swap
+    rmtree = deck_install.shutil.rmtree
+
+    def refuse(path, ignore_errors=False):
+        if not ignore_errors:
+            raise OSError(errno.EACCES, os.strerror(errno.EACCES))
+        rmtree(path, ignore_errors=True)
+
+    monkeypatch.setattr(deck_install.shutil, "rmtree", refuse)
+    replace_deck(staged, dest)
+
+    assert text(dest) == "new"
+    assert not (dest.parent / ".x.previous").exists()
+
+
+def test_replacing_a_missing_deck_is_refused(swap):
+    staged, dest = swap
+    with pytest.raises(InstallError) as caught:
+        replace_deck(staged, dest.with_name("missing"))
+    assert caught.value.reason is InstallReason.NOT_A_FOLDER
+    assert text(staged) == "new"
+
+
+def test_replacing_a_symlink_is_refused(swap):
+    staged, dest = swap
+    link = dest.with_name("link")
+    link.symlink_to(dest)
+    with pytest.raises(InstallError):
+        replace_deck(staged, link)
+    assert link.is_symlink()
+    assert text(dest) == "old"
