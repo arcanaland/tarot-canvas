@@ -131,3 +131,25 @@ def test_a_finished_download_can_be_started_again(qtbot, tmp_path, places):
     with qtbot.waitSignal(job.succeeded, timeout=5000):
         job.start()
     assert (root / "x" / "deck.toml").is_file()
+
+
+def test_unpack_only_leaves_a_folder_in_staging_and_dest_alone(qtbot, tmp_path, places):
+    root, staging = places
+    (root / "x").mkdir()
+    container = conformant(tmp_path)
+    job = PackageDownload(
+        QUrl.fromLocalFile(str(container)),
+        container.stat().st_size,
+        sha256(container),
+        root / "x",
+        staging,
+        unpack_only=True,
+    )
+
+    with qtbot.waitSignal(job.succeeded, timeout=5000) as blocker:
+        job.start()
+
+    (unpacked,) = staging.iterdir()
+    assert blocker.args == [str(unpacked)]
+    assert (unpacked / "deck.toml").is_file()
+    assert list((root / "x").iterdir()) == []

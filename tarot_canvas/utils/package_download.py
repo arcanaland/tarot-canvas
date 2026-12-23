@@ -113,10 +113,21 @@ class _Phase(enum.Enum):
 
 class PackageDownload(QObject):
     progress = pyqtSignal("qint64", "qint64")  # received, total
-    succeeded = pyqtSignal(str)  # the installed deck root
+    succeeded = pyqtSignal(str)  # the installed deck root, or with unpack_only the unpacked one
     failed = pyqtSignal(object)  # a DownloadFailure
 
-    def __init__(self, url, size, sha256, dest, staging_root, network=None, parent=None):
+    def __init__(
+        self,
+        url: QUrl | str,
+        size: int,
+        sha256: str,
+        dest: str | os.PathLike[str],
+        staging_root: str | os.PathLike[str],
+        network: QNetworkAccessManager | None = None,
+        parent: QObject | None = None,
+        unpack_only: bool = False,
+    ) -> None:
+        """With unpack_only the deck is left in a new folder under staging_root, dest untouched"""
         super().__init__(parent)
         self._url = QUrl(url)
         self._size = int(size)
@@ -124,6 +135,7 @@ class PackageDownload(QObject):
         self._dest = Path(dest)
         self._staging_root = Path(staging_root)
         self._network = network
+        self._unpack_only = unpack_only
         self._reporter = _InstallReporter(self)
         self._reporter.succeeded.connect(self._on_installed)
         self._reporter.failed.connect(self._fail)
@@ -132,13 +144,15 @@ class PackageDownload(QObject):
         self._file = None
 
     @property
-    def part_path(self):
-        return self._staging_root / f"{self._dest.name}.tarotdeck.part"
+    def part_path(self) -> Path:
+        # An update and a fresh install of the same deck can run at once
+        kind = ".update" if self._unpack_only else ""
+        return self._staging_root / f"{self._dest.name}{kind}.tarotdeck.part"
 
     def is_running(self):
         return self._phase is not _Phase.IDLE
 
-    def start(self):
+    def start(self) -> None:
         if self.is_running():
             return
         self._phase = _Phase.DOWNLOADING
@@ -147,7 +161,7 @@ class PackageDownload(QObject):
         self._cancelled = False
         self._failure = None
 
-        if os.path.lexists(self._dest):
+        if not self._unpack_only and os.path.lexists(self._dest):
             self._fail_soon(FailureKind.DESTINATION_EXISTS, str(self._dest))
             return
         try:
@@ -199,7 +213,7 @@ class PackageDownload(QObject):
         self._failure = DownloadFailure(kind, detail)
         self._reply.abort()
 
-    def _on_finished(self):
+    def _on_finished(self) -> None:
         self._on_ready_read()  # anything that arrived with finished
         reply, self._reply = self._reply, None
         reply.deleteLater()
@@ -219,7 +233,10 @@ class PackageDownload(QObject):
             return
 
         self._phase = _Phase.INSTALLING
-        install = partial(install_container, self.part_path, self._dest, self._staging_root)
+        if self._unpack_only:
+            install = partial(open_local, self.part_path, self._staging_root)
+        else:
+            install = partial(install_container, self.part_path, self._dest, self._staging_root)
         job = _InstallJob(install, self._reporter)
         QThreadPool.globalInstance().start(job)
 

@@ -39,6 +39,7 @@ DECK_LIBRARY_CONSUMERS = [
     "tarot_canvas.ui.tabs.reading_tab",
     "tarot_canvas.ui.card_explorer",
     "tarot_canvas.ui.catalog.downloads",
+    "tarot_canvas.ui.catalog.updates",
     "tarot_canvas.ui.library.decks.menu",
     "tarot_canvas.models.deck_choices",
 ]
@@ -268,10 +269,21 @@ class FakeDownload(QObject):
     succeeded = pyqtSignal(str)
     failed = pyqtSignal(object)
 
-    def __init__(self, url, size, sha256, dest, staging_root, network=None, parent=None):
+    def __init__(
+        self,
+        url: str,
+        size: int,
+        sha256: str,
+        dest: Path,
+        staging_root: Path,
+        network: object = None,
+        parent: QObject | None = None,
+        unpack_only: bool = False,
+    ) -> None:
         super().__init__(parent)
         self.url, self.size, self.sha256 = url, size, sha256
         self.dest, self.staging_root = Path(dest), Path(staging_root)
+        self.unpack_only = unpack_only
         self.started = False
         self.cancelled = False
 

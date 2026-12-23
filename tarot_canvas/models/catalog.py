@@ -2,6 +2,7 @@ import enum
 import json
 import logging
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,6 +16,8 @@ INDEX_URL = "https://raw.githubusercontent.com/arcanaland/reference-decks/main/i
 INDEX_FORMAT = 1
 SUPPORTED_SCHEMA_MAJORS = frozenset({1, 2})
 INDEX_TTL = timedelta(hours=24)
+# Decks published with the app, which update without asking
+OWN_DECKS = "land.arcana/"
 
 log = logging.getLogger(__name__)
 
@@ -188,6 +191,34 @@ def is_installed(entry: CatalogEntry, deck: Deck) -> bool:
         return identifier == entry.identifier
 
     return Path(deck.root_path).name == entry.slug
+
+
+def updates_itself(deck: Deck) -> bool:
+    """Whether the deck is one the app keeps up to date"""
+    return (deck.metadata.identifier or "").startswith(OWN_DECKS)
+
+
+def is_newer(theirs: str, mine: str) -> bool:
+    """Whether version theirs comes after mine; False if either is unparseable"""
+    new, old = parse_version(theirs), parse_version(mine)
+    return new is not None and old is not None and new > old
+
+
+def update_for(deck: Deck, entries: Iterable[CatalogEntry]) -> CatalogEntry | None:
+    """The entry that should replace an installed deck, or None"""
+    if not updates_itself(deck):
+        return None
+    record = deck_installs.installed(deck)
+    if record is None:
+        return None
+    return next(
+        (
+            entry
+            for entry in entries
+            if entry.identifier == record.identifier and is_newer(entry.version, record.version)
+        ),
+        None,
+    )
 
 
 def available_entries(entries, decks):

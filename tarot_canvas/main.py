@@ -19,9 +19,11 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
+from tarot_canvas.models import deck_updates
 from tarot_canvas.models.deck_library import deck_library
 from tarot_canvas.models.reference_deck import ReferenceDeck
 from tarot_canvas.ui import typography
+from tarot_canvas.ui.catalog.updates import start_deck_updates
 from tarot_canvas.ui.main_window import MainWindow
 from tarot_canvas.ui.strings import MAIN_WINDOW, SETUP
 from tarot_canvas.ui.style.theme_manager import ThemeManager
@@ -137,7 +139,15 @@ class SetupDialog(QDialog):
             self.retry_button.show()
 
 
-def main():
+def _apply_deck_updates() -> None:
+    """Swap in the updates an earlier session downloaded, before anything holds a deck"""
+    restored = deck_updates.purge_leftovers()
+    applied = deck_updates.apply_pending()
+    if restored or applied:
+        deck_library.rescan()
+
+
+def main() -> int:
     log_file = configure_logging()
     crash_log.install(log_file, abort=crash_log.is_devel())
 
@@ -190,6 +200,8 @@ def main():
             QMessageBox.critical(None, SETUP["error"], SETUP["load_error"].format(error=e))
             return 1
 
+    _apply_deck_updates()
+
     # Now that we have the reference deck, create and show main window
     main_window = MainWindow()
     main_window.show()
@@ -199,6 +211,8 @@ def main():
 
     # check for updates if on Mac / Windows
     _update_check = start_update_check(main_window)
+
+    _deck_updates = start_deck_updates(main_window)
 
     # Run the application event loop
     exit_code = app.exec()
