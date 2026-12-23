@@ -1,4 +1,5 @@
 import enum
+import os
 import typing
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -41,6 +42,20 @@ class Card:
 
     def default_image(self):
         return self.images[0].path if self.images else None
+
+    def has_art(self) -> bool:
+        """Whether the default image is on disk"""
+        path = self.default_image()
+        return bool(path) and os.path.exists(path)
+
+    def face_surrogate(self) -> Surrogate | None:
+        """The surrogate to draw as the face: one with colours, when there is no art"""
+        if self.surrogate is None or not self.surrogate.colours or self.has_art():
+            return None
+        return self.surrogate
+
+    def has_face(self) -> bool:
+        return self.has_art() or self.face_surrogate() is not None
 
     def raster_for(self, target_height):
         """The smallest raster at or above target_height, else the largest below it."""

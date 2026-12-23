@@ -1,5 +1,4 @@
 import math
-import os
 import sys
 
 from PyQt6.QtCore import QSize, Qt
@@ -22,7 +21,7 @@ from PyQt6.QtWidgets import (
 from tarot_canvas.models import library_curation
 from tarot_canvas.models.deck_choices import deck_choices
 from tarot_canvas.models.deck_library import DeckLibrary
-from tarot_canvas.models.deck_types import Card
+from tarot_canvas.models.deck_types import Card, Deck
 from tarot_canvas.ui.commands import set_menu_text, set_tooltip_with_keys
 from tarot_canvas.ui.strings import CARD_VIEW, LIBRARY
 from tarot_canvas.ui.surrogate import face_pixmap, sized
@@ -167,7 +166,7 @@ class DeckBar(QWidget):
                 heading = QListWidgetItem(LIBRARY["pinned_heading"])
                 heading.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.deck_list.addItem(heading)
-            item = QListWidgetItem(self._thumbnail(card), deck.metadata.name)
+            item = QListWidgetItem(self._thumbnail(deck, card), deck.metadata.name)
             item.setToolTip(deck.metadata.name)
             item.setData(DeckIndexRole, index)
             self.deck_list.addItem(item)
@@ -179,15 +178,14 @@ class DeckBar(QWidget):
         self.deck_list.setMaximumHeight(height + 2 * self.deck_list.frameWidth())
         self.deck_list.setFocus()
 
-    def _thumbnail(self, card: Card) -> QIcon:
-        image = card.default_image()
-        if (not image or not os.path.exists(image)) and card.surrogate is not None:
-            if not card.surrogate.colours:
-                return QIcon()
-            size = sized(self.THUMBNAIL_SIZE, self.tab.deck.metadata.aspect_ratio)
-            return QIcon(face_pixmap(card.surrogate, size, self.devicePixelRatioF()))
-        if not image or not os.path.exists(image):
+    def _thumbnail(self, deck: Deck, card: Card) -> QIcon:
+        surrogate = card.face_surrogate()
+        if surrogate is not None:
+            size = sized(self.THUMBNAIL_SIZE, deck.metadata.aspect_ratio)
+            return QIcon(face_pixmap(surrogate, size, self.devicePixelRatioF()))
+        if not card.has_art():
             return QIcon()
+        image = card.default_image()
         size = self.THUMBNAIL_SIZE * self.devicePixelRatioF()
         pixmap = QPixmap(image).scaled(
             size,

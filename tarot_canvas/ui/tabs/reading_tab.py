@@ -1,7 +1,6 @@
 """A tarot reading dealt from a spread"""
 
 import logging
-import os
 import random
 from dataclasses import replace
 
@@ -10,6 +9,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QSplitter, QVBoxLayout, QWidget
 
 from tarot_canvas.models import readings
+from tarot_canvas.models.deck_types import Card
 from tarot_canvas.models.readings import Reading
 from tarot_canvas.settings import (
     get_readings_reversals,
@@ -494,15 +494,10 @@ class ReadingTab(SpreadSlots, CanvasTab):
 
     # -- staging ----------------------------------------------------------------------------
 
-    def _pool(self):
+    def _pool(self) -> list[Card]:
         """The deck's cards that can be drawn: those with a face to turn up"""
         cards = list(self.deck.cards) if self.deck is not None else []
-        return [
-            card
-            for card in cards
-            if (card.default_image() and os.path.exists(card.default_image()))
-            or (not card.default_image() and card.surrogate is not None and card.surrogate.colours)
-        ]
+        return [card for card in cards if card.has_face()]
 
     def _taken_ids(self):
         """Ids of the cards the deck can't give again"""

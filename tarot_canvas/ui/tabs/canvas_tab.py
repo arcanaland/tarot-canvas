@@ -761,7 +761,7 @@ class CanvasTab(BaseTab):
 
         Returns the first item placed
         """
-        resolved = cards_from_mime(mime, deck_library.decks())
+        resolved = cards_from_mime(mime, deck_library.installed())
         if not resolved:
             log.warning("Nothing placed: the card payload did not resolve")
             return None
@@ -846,8 +846,8 @@ class CanvasTab(BaseTab):
         """An item_type for card, not yet on the canvas, or None if its art won't load.
         A card with no art and a surrogate is its palette, with no sharper levels."""
         image_path = card.default_image()
-        surrogate = card.surrogate
-        if not image_path and surrogate is not None and surrogate.colours:
+        surrogate = card.face_surrogate()
+        if surrogate is not None:
             size = sized(CARD_MAX_SIZE, deck.metadata.aspect_ratio if deck else None)
             return item_type(
                 face_pixmap(surrogate, size, 1.0, radius=0),

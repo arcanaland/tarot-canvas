@@ -68,7 +68,9 @@ class DecksPage(DeletableListPage):
     def __init__(self, parent=None, spread_menu=None):
         """spread_menu(parent, start, browse) builds the spreads a reading can start from"""
         settings = get_settings()
-        decks_model = DeckListModel(deck_library.decks(), entries=deck_catalog().entries())
+        decks_model = DeckListModel(
+            deck_library.decks(), entries=deck_catalog().entries(), extras=deck_library.extras()
+        )
         proxy = DeckFilterProxyModel()
         proxy.setSourceModel(decks_model)
         proxy.set_sort_key(settings.value(LIBRARY_SORT_KEY, LIBRARY_SORT_DEFAULT, type=str))
@@ -282,7 +284,7 @@ class DecksPage(DeletableListPage):
     def refresh(self):
         """Reload the deck list, keeping the selected deck selected if it survives."""
         with self._selection_kept():
-            self.decks_model.set_decks(deck_library.decks())
+            self.decks_model.set_decks(deck_library.decks(), deck_library.extras())
             self.list_model.refresh_recent()
 
     @pyqtSlot()

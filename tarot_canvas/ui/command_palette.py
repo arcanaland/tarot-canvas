@@ -76,8 +76,8 @@ class RowDelegate(QStyledItemDelegate):
         lead = QRect(rect.left(), rect.top(), THUMBNAIL_SIZE.width(), rect.height())
         ratio = widget.devicePixelRatioF() if widget else 1.0
         pixmap = _THUMBNAILS.get(row.card.default_image(), THUMBNAIL_SIZE, ratio)
-        surrogate = row.card.surrogate
-        if pixmap is None and not row.card.default_image() and surrogate and surrogate.colours:
+        surrogate = row.card.face_surrogate() if pixmap is None else None
+        if surrogate is not None:
             pixmap = face_pixmap(surrogate, THUMBNAIL_SIZE, ratio, radius=0)
         if pixmap is not None:
             target = QRect(QPoint(), pixmap.deviceIndependentSize().toSize())

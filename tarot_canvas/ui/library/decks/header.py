@@ -30,6 +30,7 @@ from tarot_canvas.ui.copy_menu import add_copy_menu
 from tarot_canvas.ui.icons import deck_icon
 from tarot_canvas.ui.library.decks.deck_cover import DeckCover
 from tarot_canvas.ui.library.decks.deck_metadata import (
+    EXTRAS,
     MAKERS,
     buy_link,
     detail_sections,
@@ -126,6 +127,7 @@ class DetailsForm(QWidget):
     """An installed deck's metadata, a labelled row per field it has, under group headings"""
 
     identifier_activated = pyqtSignal(str)
+    deck_activated = pyqtSignal(str)  # an extra's root
 
     def __init__(
         self,
@@ -139,7 +141,7 @@ class DetailsForm(QWidget):
         super().__init__(parent)
         metadata = deck.metadata
         self._settings = settings if settings is not None else get_settings()
-        self._decks = tuple(deck_library.decks()) if decks is None else tuple(decks)
+        self._decks = tuple(deck_library.installed()) if decks is None else tuple(decks)
         self._entries = tuple(deck_catalog().entries()) if entries is None else tuple(entries)
         self.form = form = QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
@@ -169,11 +171,12 @@ class DetailsForm(QWidget):
                 name = QLabel(f"{row.label}:")
                 name.setTextFormat(Qt.TextFormat.PlainText)
                 name.setForegroundRole(QPalette.ColorRole.PlaceholderText)
-                field = (
-                    self._tag_chips(metadata.tags)
-                    if row.key == "tags"
-                    else self._field(metadata, row.key, row.text)
-                )
+                if row.key == "tags":
+                    field = self._tag_chips(metadata.tags)
+                elif row.key == EXTRAS:
+                    field = self._deck_links(extras)
+                else:
+                    field = self._field(metadata, row.key, row.text)
                 # A long address is one word; the pane is narrower than some
                 field.setMinimumWidth(1)
                 if row.key == "license":
@@ -287,6 +290,21 @@ class DetailsForm(QWidget):
         field.linkActivated.connect(self.identifier_activated)
         return field
 
+    def _deck_links(self, decks: Sequence[Deck]) -> QLabel:
+        """A line per deck, each opening it. By position: a deck may have no identifier"""
+        field = self._plain("")
+        field.setTextFormat(Qt.TextFormat.RichText)
+        field.setText(
+            "<br>".join(
+                f'<a href="{number}">{html.escape(deck.metadata.name)}</a>'
+                for number, deck in enumerate(decks)
+            )
+        )
+        roots = [str(deck.root_path) for deck in decks]
+        field.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        field.linkActivated.connect(lambda number: self.deck_activated.emit(roots[int(number)]))
+        return field
+
     @staticmethod
     def _tag_chips(raw: object) -> TagChips:
         return wrapping_chips(normalized_tags(raw), measure())
@@ -389,7 +407,7 @@ class DeckHeader(HeaderFrame):
 
     def __init__(self, deck, parent=None, cover_cache=None, decks=None, entries=None):
         super().__init__(deck, parent, cover_cache)
-        self._decks = tuple(deck_library.decks()) if decks is None else tuple(decks)
+        self._decks = tuple(deck_library.installed()) if decks is None else tuple(decks)
         self._entries = tuple(deck_catalog().entries()) if entries is None else tuple(entries)
         self._banner = CoverBanner()
         self.pane_button = None

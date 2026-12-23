@@ -96,7 +96,7 @@ class LibraryTab(BaseTab):
         self.notes_page.details_changed.connect(self._sync_details_toggle)
 
         self.readings_page = ReadingsPage(
-            lambda: deck_library.decks(), lambda: deck_library.reference()
+            lambda: deck_library.installed(), lambda: deck_library.reference()
         )
         self.readings_page.row_chosen.connect(self._open_details_for_selection)
         self.readings_page.open_requested.connect(self.on_reading_open_requested)

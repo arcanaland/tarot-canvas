@@ -77,10 +77,11 @@ class CardTreeView(QTreeView):
     def drag_pixmap(self, card: Card, deck: Deck | None = None) -> QPixmap | None:
         path = card.default_image()
         dpr = self.devicePixelRatioF()
-        if not path and card.surrogate is not None and card.surrogate.colours:
+        surrogate = card.face_surrogate()
+        if surrogate is not None:
             box = QSize(self.DRAG_HEIGHT, self.DRAG_HEIGHT)
             size = sized(box, deck.metadata.aspect_ratio if deck is not None else None)
-            return face_pixmap(card.surrogate, size, dpr, radius=0)
+            return face_pixmap(surrogate, size, dpr, radius=0)
         if not path or not os.path.exists(path):
             return None
         source = QPixmap(path)

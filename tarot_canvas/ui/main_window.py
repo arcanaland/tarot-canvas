@@ -660,7 +660,7 @@ class MainWindow(QMainWindow):
         if reading is None:
             self.toast.show_message(READINGS["open_failed"])
             return None
-        decks = deck_library.decks()
+        decks = deck_library.installed()
         reference = deck_library.reference()
         if reading.spread is None:
             tab = CanvasTab()
@@ -931,7 +931,7 @@ class MainWindow(QMainWindow):
             library_tab.search_field.clear()
             library_tab.esoterica_page.show_source(identifier)
             return
-        found = resolve(identifier, deck_library.decks(), deck_catalog().entries())
+        found = resolve(identifier, deck_library.installed(), deck_catalog().entries())
         if found.kind == PATTERN:
             label = pattern_label(identifier)
             if label:

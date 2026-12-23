@@ -397,11 +397,13 @@ def stub_deck_library(monkeypatch, minimal_deck):
         decks=lambda: [minimal_deck],
         rescan=lambda: None,
         extras_for=lambda deck: (),
+        extras=lambda: (),
         _shadow=lambda: None,
         path_key=DeckLibrary.path_key,
         _loaded={DeckLibrary.path_key(minimal_deck.root_path): minimal_deck},
         _scanned={},
     )
+    stub.installed = lambda: stub.decks()
     # The real join and cache, run over whatever decks a test swaps in
     stub.decks_containing = partial(DeckLibrary.decks_containing, stub)
     stub.load = partial(DeckLibrary.load, stub)

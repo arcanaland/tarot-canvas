@@ -111,7 +111,7 @@ class NoteLinks:
         """Navigate to a specific deck by name"""
         if not self._can_navigate():
             return
-        for deck in self.deck_library.decks():
+        for deck in self.deck_library.installed():
             if deck.metadata.name.lower() == deck_name.lower():
                 self.tab.navigation_requested.emit("open_deck_view", {"deck_path": deck.root_path})
                 return

@@ -2,12 +2,13 @@ import shutil
 
 import pytest
 from PyQt6.QtCore import QRectF, QSize
-from PyQt6.QtGui import QColor, QImage, QPainter
+from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap
 
 from tarot_canvas.models import deck_library as deck_library_module
 from tarot_canvas.models.deck_library import DeckLibrary
-from tarot_canvas.models.deck_types import Card, CardKind, Surrogate
+from tarot_canvas.models.deck_types import Card, CardImage, CardKind, Surrogate
 from tarot_canvas.models.reference_deck import ReferenceDeck
+from tarot_canvas.ui.covers.cache import PixmapBudget
 from tarot_canvas.ui.surrogate import face_pixmap, fractions, paint_face, paint_row, row_entries
 from tests.conftest import SURROGATE_DECK_PATH
 
@@ -167,7 +168,8 @@ def test_a_surrogate_deck_hides_behind_its_target_and_returns_when_it_goes(root)
     assert _names(library.decks()) == ["A"]
     [a] = library.decks()
     assert _names(library.extras_for(a)) == ["S"]
-    assert library.find_by_identifier("land.arcana/deck/s") == ()
+    assert _names(library.installed()) == ["A", "S"]
+    assert _names(library.find_by_identifier("land.arcana/deck/s")) == ["S"]
 
     shutil.rmtree(target)
     library.rescan()
@@ -211,6 +213,65 @@ def test_the_fixture_surrogate_deck_hides_behind_a_deck_it_names(root):
     library = DeckLibrary()
 
     assert _names(library.decks()) == ["A"]
+
+
+def test_a_palette_is_a_face_a_deck_can_be_switched_to(root):
+    shutil.copytree(SURROGATE_DECK_PATH, root / "thoth")
+    library = DeckLibrary()
+
+    [(deck, card)] = library.decks_containing("major_arcana.00")
+
+    assert card.surrogate is not None
+    assert deck.metadata.name == "Thoth Tarot"
+    assert library.decks_containing("major_arcana.02") == []
+
+
+def test_an_extra_is_not_offered_as_another_decks_card(root):
+    shutil.copytree(SURROGATE_DECK_PATH, root / "thoth")
+    toml = root / "thoth" / "deck.toml"
+    related = f'related = [{{ rel = "surrogate_for", target = "{TARGET}" }}]'
+    toml.write_text(toml.read_text().replace('version = "0.1"\n', f'version = "0.1"\n{related}\n'))
+    _write(root, "A", TARGET)
+
+    assert DeckLibrary().decks_containing("major_arcana.00") == []
+
+
+def test_art_missing_from_disk_gives_way_to_the_palette(tmp_path):
+    palette = Surrogate((RED,), ())
+    gone = CardImage(str(tmp_path / "gone.png"), "raster")
+    there = tmp_path / "there.png"
+    there.touch()
+
+    def card(image, surrogate):
+        return Card("x", CardKind.MAJOR, "Fool", images=(image,), surrogate=surrogate)
+
+    assert card(gone, palette).face_surrogate() == palette
+    assert card(CardImage(str(there), "raster"), palette).face_surrogate() is None
+    assert not card(gone, Surrogate((), ())).has_face()
+
+
+def test_the_pixmap_budget_drops_the_least_recently_used(qapp):
+    def draw():
+        return QPixmap(10, 10)
+
+    each = draw().width() * draw().height() * draw().depth() // 8
+    budget = PixmapBudget(2 * each)
+    first = budget.get("a", draw).cacheKey()
+    second = budget.get("b", draw).cacheKey()
+    budget.get("a", draw)
+    budget.get("c", draw)
+
+    assert len(budget) == 2
+    assert budget.used == 2 * each
+    assert budget.get("a", draw).cacheKey() == first
+    assert budget.get("b", draw).cacheKey() != second
+
+
+def test_a_pixmap_over_the_whole_budget_is_drawn_and_not_kept(qapp):
+    budget = PixmapBudget(1)
+
+    assert not budget.get("a", lambda: QPixmap(10, 10)).isNull()
+    assert (len(budget), budget.used) == (0, 0)
 
 
 def test_a_row_of_sub_pixel_entries_is_opaque(qapp):

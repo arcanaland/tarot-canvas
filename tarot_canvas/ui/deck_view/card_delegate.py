@@ -110,7 +110,7 @@ class CardDelegate(DeckDelegate):
         self.editable = editable
         # The cell a drag is over
         self.drop_target = None
-        # An empty slot's shape: the deck's placed art, once there is some
+        # The shape of an empty slot or a surrogate face: the deck's placed art, once there is some
         self.slot_shape = None
         self._hovered = False
         self._art = _ArtCache()
@@ -119,7 +119,7 @@ class CardDelegate(DeckDelegate):
         self._view = weakref.ref(parent) if parent is not None else lambda: None
 
     def set_slot_shape(self, deck: Deck) -> None:
-        """Shape empty slots like the deck's first placed card, so filling one doesn't resize
+        """Shape empty slots and surrogate faces like the deck's first placed card, so filling one doesn't resize
         it, or by the deck's aspect ratio when it has no art"""
         self.slot_shape = None
         for card in deck.cards:
@@ -133,7 +133,7 @@ class CardDelegate(DeckDelegate):
             self.slot_shape = QSize(round(ratio * 1000), 1000)
 
     def _slot_rect(self, well):
-        """Where an empty slot goes in the well, placed as _art_rect places art"""
+        """Where an empty slot or a surrogate face goes in the well, placed as _art_rect places art"""
         if self.slot_shape is None:
             return well
         slot = QRect(

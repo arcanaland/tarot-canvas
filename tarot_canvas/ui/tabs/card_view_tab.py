@@ -1,4 +1,3 @@
-import os
 import platform
 import random
 from functools import partial
@@ -236,10 +235,10 @@ class CardViewTab(BaseTab):
     def load_image(self) -> None:
         """Load the card image into the zoomable view, or its surrogate, held at fit"""
         image = self.card.default_image() if self.card else None
-        surrogate = self.card.surrogate if self.card else None
-        if image and os.path.exists(image):
+        surrogate = self.card.face_surrogate() if self.card else None
+        if self.card and self.card.has_art():
             self.image_view.set_pixmap(QPixmap(image))
-        elif surrogate is not None and surrogate.colours:
+        elif surrogate is not None:
             size = sized(SURROGATE_FACE_SIZE, self.deck.metadata.aspect_ratio)
             self.image_view.set_pixmap(face_pixmap(surrogate, size, 1.0, radius=0), zoomable=False)
         else:

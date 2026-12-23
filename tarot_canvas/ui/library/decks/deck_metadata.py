@@ -179,7 +179,7 @@ def _related_rows(
         rows.append(Row(label, text, f"{RELATED_PREFIX}{number}", ("deck", "related", number)))
     if extras:
         # Not read from this deck's file: the surrogate decks that name it
-        names = ", ".join(extra.metadata.name for extra in extras)
+        names = "\n".join(extra.metadata.name for extra in extras)
         rows.append(Row(DECK_VIEW["extras"], names, EXTRAS, ()))
     return rows
 

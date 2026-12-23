@@ -8,7 +8,7 @@ from pathlib import Path
 from tarot_canvas.models import staged_delete
 from tarot_canvas.models.arcana_backend import load_deck
 from tarot_canvas.models.deck_events import deck_events
-from tarot_canvas.models.deck_types import Deck
+from tarot_canvas.models.deck_types import Card, Deck
 from tarot_canvas.models.reference_deck import ReferenceDeck
 from tarot_canvas.utils.path_helper import get_decks_directory
 
@@ -34,23 +34,28 @@ class DeckLibrary:
         return os.path.normcase(os.path.realpath(os.fspath(path)))
 
     def decks(self) -> tuple[Deck, ...]:
-        """The reference deck first, if present, then the others in path order, less extras."""
-        shadowed = {id(deck) for extras in self._extras.values() for deck in extras}
-        return tuple(deck for deck in self._all_decks() if id(deck) not in shadowed)
+        """The decks to list: installed() less the extras. Look a deck up in installed()"""
+        shadowed = {id(deck) for deck in self.extras()}
+        return tuple(deck for deck in self.installed() if id(deck) not in shadowed)
+
+    def extras(self) -> tuple[Deck, ...]:
+        """Every surrogate deck hidden from decks()"""
+        return tuple(deck for extras in self._extras.values() for deck in extras)
 
     def extras_for(self, deck: Deck) -> tuple[Deck, ...]:
         """The surrogate decks standing in for deck, hidden from decks()"""
         identifier = deck.metadata.identifier
         return self._extras.get(identifier, ()) if identifier is not None else ()
 
-    def _all_decks(self) -> tuple[Deck, ...]:
+    def installed(self) -> tuple[Deck, ...]:
+        """Every deck, extras too: the reference deck first, if present, then in path order"""
         others = tuple(self._scanned[key] for key in sorted(self._scanned))
         return (self._reference, *others) if self._reference is not None else others
 
     def _shadow(self) -> None:
         """A deck naming surrogate_for an identifier another loaded deck has is an extra.
         The target must not itself stand in for something, so two can't hide each other."""
-        decks = self._all_decks()
+        decks = self.installed()
         targets = {
             deck.metadata.identifier
             for deck in decks
@@ -87,15 +92,15 @@ class DeckLibrary:
         deck_events().decks_changed.emit()
         return deck
 
-    def find_by_identifier(self, identifier):
-        return tuple(deck for deck in self.decks() if deck.metadata.identifier == identifier)
+    def find_by_identifier(self, identifier: str) -> tuple[Deck, ...]:
+        return tuple(deck for deck in self.installed() if deck.metadata.identifier == identifier)
 
-    def decks_containing(self, card_id):
-        """(deck, card) for every deck that has card_id with its image on disk."""
+    def decks_containing(self, card_id: str) -> list[tuple[Deck, Card]]:
+        """(deck, card) for every listed deck that has card_id with a face to show."""
         found = []
         for deck in self.decks():
             card = deck.find_card(card_id)
-            if card and card.default_image() and os.path.exists(card.default_image()):
+            if card and card.has_face():
                 found.append((deck, card))
         return found
 
@@ -152,7 +157,7 @@ class DeckLibrary:
 
     def _warn_on_shared_identifiers(self):
         paths = defaultdict(list)
-        for deck in self._all_decks():
+        for deck in self.installed():
             if deck.metadata.identifier is not None:
                 paths[deck.metadata.identifier].append(os.fspath(deck.root_path))
         for identifier, shared in paths.items():

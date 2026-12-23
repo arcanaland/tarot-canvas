@@ -5,17 +5,18 @@ from PyQt6.QtWidgets import QMenu
 
 from tarot_canvas.models.deck_choices import deck_choices
 from tarot_canvas.models.deck_library import DeckLibrary, deck_library
+from tarot_canvas.models.deck_types import Deck
 from tarot_canvas.settings import get_readings_deck, set_readings_deck
 from tarot_canvas.ui.strings import LIBRARY
 
 PIN_ICON = "window-pin"
 
 
-def remembered_deck():
+def remembered_deck() -> Deck | None:
     """The deck the user last read with"""
     wanted = DeckLibrary.path_key(get_readings_deck())
     if wanted is not None:
-        for deck in deck_library.decks():
+        for deck in deck_library.installed():
             if DeckLibrary.path_key(deck.root_path) == wanted:
                 return deck
     return deck_library.reference()

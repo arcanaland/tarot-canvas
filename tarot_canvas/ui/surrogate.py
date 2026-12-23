@@ -2,7 +2,6 @@
 
 import weakref
 from collections.abc import Iterable
-from functools import lru_cache
 
 from PyQt6.QtCore import QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPalette, QPixmap
@@ -10,6 +9,7 @@ from PyQt6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPainterPath, 
 from tarot_canvas.models.deck_types import Card, Deck, Surrogate
 from tarot_canvas.ui import units
 from tarot_canvas.ui.canvas.ground import oklch
+from tarot_canvas.ui.covers.cache import PixmapBudget
 from tarot_canvas.ui.covers.ghost import paint_placeholder_well
 from tarot_canvas.ui.widgets.cover_banner import BANNER_OUTLINE, BANNER_SCRIM_ALPHA
 
@@ -17,7 +17,9 @@ from tarot_canvas.ui.widgets.cover_banner import BANNER_OUTLINE, BANNER_SCRIM_AL
 GREY_CHROMA = 0.035
 _GREYS_AFTER = 1000
 
-FACE_CACHE_SIZE = 512
+_FACES = PixmapBudget(64 * 1024 * 1024)
+# Keyed by a weak reference to the deck, so a cached row doesn't keep a reloaded one
+_ROWS = PixmapBudget(16 * 1024 * 1024)
 
 
 def fractions(surrogate: Surrogate) -> tuple[float, ...]:
@@ -74,8 +76,9 @@ def paint_face(
     painter.restore()
 
 
-@lru_cache(maxsize=FACE_CACHE_SIZE)
-def _face(surrogate: Surrogate, width: int, height: int, dpr: float, radius: float) -> QPixmap:
+def _render_face(
+    surrogate: Surrogate, width: int, height: int, dpr: float, radius: float
+) -> QPixmap:
     pixmap = QPixmap(QSize(round(width * dpr), round(height * dpr)))
     pixmap.setDevicePixelRatio(dpr)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -88,8 +91,9 @@ def _face(surrogate: Surrogate, width: int, height: int, dpr: float, radius: flo
 def face_pixmap(
     surrogate: Surrogate, size: QSize, dpr: float, radius: float = units.COVER_RADIUS
 ) -> QPixmap:
-    """The face at size logical px, drawn once per surrogate, size and ratio"""
-    return _face(surrogate, size.width(), size.height(), round(dpr, 3), radius)
+    """The face at size logical px, kept by surrogate, size and ratio while there is room"""
+    key = (surrogate, size.width(), size.height(), round(dpr, 3), radius)
+    return _FACES.get(key, lambda: _render_face(*key))
 
 
 def draw_face(
@@ -150,11 +154,6 @@ def paint_row(painter: QPainter, rect: QRect | QRectF, cards: Iterable[Card]) ->
     painter.restore()
 
 
-_ROWS: weakref.WeakKeyDictionary[Deck, dict[tuple[int, int, float, float], QPixmap | None]] = (
-    weakref.WeakKeyDictionary()
-)
-
-
 def cover_pixmap(deck: Deck, well: QSize, dpr: float) -> QPixmap | None:
     """A surrogate deck's cover: its colour row, card-shaped inside well"""
     if not has_row_cover(deck, None):
@@ -181,19 +180,15 @@ def paint_row_banner(painter: QPainter, rect: QRect, deck: Deck, dpr: float) -> 
 def row_pixmap(
     deck: Deck, size: QSize, dpr: float, radius: float = units.COVER_RADIUS
 ) -> QPixmap | None:
-    """The deck's colour row at size logical px, or None when no card has a surrogate.
-    Kept while the deck is"""
-    key = (size.width(), size.height(), round(dpr, 3), radius)
-    rows = _ROWS.setdefault(deck, {})
-    if key not in rows:
-        rows[key] = _render_row(deck.cards, size, dpr, radius)
-    return rows[key]
-
-
-def _render_row(cards: Iterable[Card], size: QSize, dpr: float, radius: float) -> QPixmap | None:
-    cards = tuple(cards)
-    if not row_entries(cards) or size.isEmpty():
+    """The deck's colour row at size logical px, or None when no card has a surrogate"""
+    cards = tuple(deck.cards)
+    if size.isEmpty() or not any(card.surrogate and card.surrogate.colours for card in cards):
         return None
+    key = (weakref.ref(deck), size.width(), size.height(), round(dpr, 3), radius)
+    return _ROWS.get(key, lambda: _render_row(cards, size, dpr, radius))
+
+
+def _render_row(cards: Iterable[Card], size: QSize, dpr: float, radius: float) -> QPixmap:
     rect = QRectF(0, 0, size.width(), size.height())
     pixmap = QPixmap(QSize(round(size.width() * dpr), round(size.height() * dpr)))
     pixmap.setDevicePixelRatio(dpr)

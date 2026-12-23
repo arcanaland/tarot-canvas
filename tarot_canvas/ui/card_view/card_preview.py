@@ -85,10 +85,11 @@ class CardPreviewWidget(QFrame):
         log.debug("Card type/suit: %s", card_type)
         self.type_label.setText(card_type)
 
-        if not card.default_image() and card.surrogate is not None and card.surrogate.colours:
+        surrogate = card.face_surrogate()
+        if surrogate is not None:
             ratio = deck.metadata.aspect_ratio if deck is not None else None
             pixmap = face_pixmap(
-                card.surrogate, sized(PREVIEW_SIZE, ratio), self.devicePixelRatioF(), radius=0
+                surrogate, sized(PREVIEW_SIZE, ratio), self.devicePixelRatioF(), radius=0
             )
             self.image_label.setPixmap(pixmap)
             self.image_label.setFixedSize(pixmap.deviceIndependentSize().toSize())

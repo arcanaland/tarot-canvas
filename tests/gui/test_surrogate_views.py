@@ -1,8 +1,11 @@
+from types import SimpleNamespace
+
 from PyQt6.QtCore import QRect, QSize, Qt
 from PyQt6.QtGui import QColor, QImage
 
 from tarot_canvas.ui import command_palette
 from tarot_canvas.ui.canvas.backs import back_pixmap
+from tarot_canvas.ui.card_transfer import card_mime_data
 from tarot_canvas.ui.catalog.downloads import DeckState
 from tarot_canvas.ui.command_palette import CommandPalette
 from tarot_canvas.ui.covers.cache import CoverCache
@@ -10,7 +13,7 @@ from tarot_canvas.ui.deck_view.card_model import CardRole
 from tarot_canvas.ui.library.decks.details import DeckDetails
 from tarot_canvas.ui.library.decks.details_pane import DeckDetailsPane
 from tarot_canvas.ui.library.decks.header import DeckHeader, DetailsForm
-from tarot_canvas.ui.library.decks.model import deck_subtitle
+from tarot_canvas.ui.library.decks.model import DeckListModel, deck_subtitle
 from tarot_canvas.ui.strings import DECK_VIEW
 from tarot_canvas.ui.tabs.canvas_tab import CanvasTab
 from tarot_canvas.ui.tabs.card_view_tab import CardViewTab
@@ -88,6 +91,34 @@ def test_a_surrogate_card_can_go_on_a_canvas(qtbot, surrogate_deck):
     assert abs(face.width() / face.height() - 0.6786) < 0.01
 
 
+def test_a_card_of_an_extra_can_be_dropped_on_a_canvas(qtbot, stub_deck_library, surrogate_deck):
+    stub_deck_library.installed = lambda: [*stub_deck_library.decks(), surrogate_deck]
+    tab = shown(qtbot, CanvasTab())
+    fool = surrogate_deck.find_card("major_arcana.00")
+
+    item = tab.place_card(card_mime_data(fool, surrogate_deck))
+
+    assert item is not None
+    assert item.deck is surrogate_deck
+
+
+def test_an_extras_catalog_entry_is_not_offered_for_download(minimal_deck, surrogate_deck):
+    entry = SimpleNamespace(identifier=surrogate_deck.metadata.identifier, slug="thoth-surrogate")
+
+    without = DeckListModel([minimal_deck], entries=[entry])
+    extras = DeckListModel([minimal_deck], entries=[entry], extras=[surrogate_deck])
+
+    assert without.rowCount() - extras.rowCount() == 2  # the ghost and its heading
+
+
+def test_a_read_only_grid_shapes_a_surrogate_by_the_decks_ratio(qtbot):
+    tab = shown(qtbot, DeckViewTab(str(SURROGATE_DECK_PATH)))
+
+    assert not tab.editable
+    slot = tab.delegate._slot_rect(QRect(0, 0, 200, 300))
+    assert abs(slot.width() / slot.height() - 0.6786) < 0.01
+
+
 def test_a_palette_result_shows_its_surrogate(
     qtbot, monkeypatch, stub_deck_library, surrogate_deck
 ):
@@ -134,7 +165,11 @@ def test_a_deck_with_art_has_no_mark(qtbot, minimal_deck):
 def test_the_about_pane_lists_extras(qtbot, minimal_deck, surrogate_deck):
     form = shown(qtbot, DetailsForm(minimal_deck, decks=(), entries=(), extras=(surrogate_deck,)))
 
-    assert form.labels["extras"].text() == "Thoth Tarot"
+    links = form.labels["extras"]
+    assert "Thoth Tarot</a>" in links.text()
+    with qtbot.waitSignal(form.deck_activated) as opened:
+        links.linkActivated.emit("0")
+    assert opened.args == [str(surrogate_deck.root_path)]
 
 
 def test_the_about_pane_has_no_extras_row_without_extras(qtbot, minimal_deck):
