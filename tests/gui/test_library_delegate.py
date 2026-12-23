@@ -420,9 +420,9 @@ def test_a_handmade_deck_paints_its_marker_on_its_cover_or_its_well(
     monkeypatch.setattr(
         deck_delegate,
         "paint_emblem",
-        lambda painter, cover, icon, palette: (
-            marked.append(QRect(cover)),
-            original(painter, cover, icon, palette),
+        lambda painter, cover, icon, palette, left=False: (
+            marked.append((QRect(cover), left)),
+            original(painter, cover, icon, palette, left=left),
         ),
     )
     monkeypatch.setattr(library_curation, "is_handmade", lambda path: True)
@@ -430,7 +430,21 @@ def test_a_handmade_deck_paints_its_marker_on_its_cover_or_its_well(
 
     render(DeckDelegate(), qapp, model.index(0, 0), qapp.palette())
 
-    assert len(marked) == 1
+    # On the right; a deck of majors alone has its crown on the left as well
+    assert [left for _cover, left in marked].count(False) == 1
+
+
+@pytest.mark.parametrize(("minors", "crowned"), [(0, True), (56, False)])
+def test_a_deck_of_majors_alone_is_crowned_bottom_left(qapp, monkeypatch, minors, crowned):
+    marked = []
+    monkeypatch.setattr(
+        deck_delegate, "paint_emblem", lambda *args, left=False: marked.append(left)
+    )
+    model = DeckListModel([fake_deck("Majors", majors=22, minors=minors, images=False)])
+
+    render(DeckDelegate(), qapp, model.index(0, 0), qapp.palette())
+
+    assert marked == ([True] if crowned else [])
 
 
 def test_an_installed_deck_paints_no_marker(qapp, tmp_path, monkeypatch):

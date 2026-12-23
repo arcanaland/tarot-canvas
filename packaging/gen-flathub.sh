@@ -38,4 +38,10 @@ generated_body=$(./manifest-body.sh "${OUT}/${PROD_ID}.yml") || fail "no body in
 diff <(printf '%s\n' "${upstream_body}" | sed "s|^  - python3-modules\.yaml\$|  - ../python3-modules.yaml|") \
   <(printf '%s\n' "${generated_body}") || fail "the body above sources: differs from ${PROD_ID}.yml"
 
+# Every source after the first passes through unchanged
+upstream_rest=$(./manifest-sources.sh --rest "${PROD_ID}.yml") || fail "no sources in ${PROD_ID}.yml"
+generated_rest=$(./manifest-sources.sh --rest "${OUT}/${PROD_ID}.yml") || fail "no sources in ${OUT}/${PROD_ID}.yml"
+diff <(printf '%s\n' "${upstream_rest}") <(printf '%s\n' "${generated_rest}") \
+  || fail "the sources after the first differ from ${PROD_ID}.yml"
+
 echo "generated packaging/${OUT}/${PROD_ID}.yml from ${NAME}"

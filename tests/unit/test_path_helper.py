@@ -245,3 +245,11 @@ def test_app_id_of_a_frozen_bundle_is_its_own(bundle):
 def test_app_id_of_a_frozen_bundle_without_one_is_devel(bundle):
     bundle(None, frozen=True)
     assert path_helper.app_id() == "land.arcana.TarotCanvas.Devel"
+
+
+@pytest.mark.parametrize("frozen", [True, False])
+def test_running_from_bundle_is_whether_the_build_is_frozen(
+    monkeypatch: pytest.MonkeyPatch, frozen: bool
+) -> None:
+    monkeypatch.setattr(path_helper, "_is_frozen", lambda: frozen)
+    assert path_helper.running_from_bundle() is frozen

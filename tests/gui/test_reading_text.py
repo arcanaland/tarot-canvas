@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import QApplication
 from tarot_canvas.models.esoterica import Entry, SourceReading
 from tarot_canvas.models.esoterica_registry import PASSAGES, Role
 from tarot_canvas.settings import get_reading_text_scale
-from tarot_canvas.ui import strings, typography
+from tarot_canvas.ui import typography
 from tarot_canvas.ui.card_view import esoterica_tab, overview_tab
 from tarot_canvas.ui.main_window import MainWindow
 from tarot_canvas.ui.passage_metrics import column_width
@@ -39,7 +39,6 @@ def stub_esoterica(monkeypatch):
     )
     for module in (esoterica_tab, overview_tab):
         monkeypatch.setattr(module, "get_esoterica_manager", lambda: manager)
-    monkeypatch.setitem(strings.ESOTERICA, "joiner", ", ")
 
 
 def point_size(widget):

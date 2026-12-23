@@ -37,6 +37,7 @@ EntryRole = Qt.ItemDataRole.UserRole + 10
 HandmadeRole = Qt.ItemDataRole.UserRole + 11  # made in this app
 ShelfRole = Qt.ItemDataRole.UserRole + 12  # a cover's, or the one a heading heads
 ExpandedRole = Qt.ItemDataRole.UserRole + 13  # on a heading that folds, whether it is open
+MajorsOnlyRole = Qt.ItemDataRole.UserRole + 14  # an installed deck of major arcana alone
 
 # The grid's order, under every sort
 PINNED_SHELF, DECKS_SHELF, AVAILABLE_SHELF, HIDDEN_SHELF = range(4)
@@ -93,20 +94,18 @@ def filled_slots(deck):
     return filled
 
 
-def deck_subtitle(deck: Deck, abbreviated: bool = False, handmade: bool = False) -> str:
+def deck_subtitle(deck: Deck) -> str:
+    """The author, marked when the deck is palettes alone"""
     author = deck_author(deck)
-    if deck.is_surrogate_deck:
-        author = DECK_VIEW["surrogate_marked"].format(
-            text=author, surrogate=DECK_VIEW["surrogate_deck"]
-        )
-    parts = [author]
-    if is_majors_only(deck):
-        parts.append(LIBRARY["majors_short"] if abbreviated else LIBRARY["majors_only"])
-    if handmade:
-        placed, expected = fill_progress(deck)
-        parts.append(DECK_VIEW["fill_count"].format(placed=placed, expected=expected))
+    if not deck.is_surrogate_deck:
+        return author
+    return DECK_VIEW["surrogate_marked"].format(text=author, surrogate=DECK_VIEW["surrogate_deck"])
 
-    return " • ".join(parts)
+
+def fill_count(deck: Deck) -> str:
+    """How far a handmade deck is filled, as the grid and its tooltip say it"""
+    placed, expected = fill_progress(deck)
+    return DECK_VIEW["fill_count"].format(placed=placed, expected=expected)
 
 
 class DeckListModel(QAbstractListModel):
@@ -190,7 +189,9 @@ class DeckListModel(QAbstractListModel):
         if role == DeckRole:
             return deck
         if role == SubtitleRole:
-            return deck_subtitle(deck, handmade=handmade)
+            return deck_subtitle(deck)
+        if role == MajorsOnlyRole:
+            return is_majors_only(deck)
         if role == CoverPathRole:
             return deck_cover_path(deck)
         if role == AuthorRole:
@@ -203,10 +204,7 @@ class DeckListModel(QAbstractListModel):
             label = pattern_label(deck.metadata.pattern)
             return " ".join(filter(None, (deck.metadata.name, deck_author(deck), label)))
         if role == Qt.ItemDataRole.ToolTipRole:
-            lines = [deck.metadata.name, deck_subtitle(deck, handmade=handmade)]
-            if handmade:
-                lines.append(LIBRARY["handmade_tooltip"])
-            return "\n".join(lines)
+            return deck_tooltip(deck, handmade)
         if role == StateRole:
             return DeckState.INSTALLED
         if role == HandmadeRole:
@@ -259,6 +257,18 @@ class DeckListModel(QAbstractListModel):
         if role == ShelfRole:
             return AVAILABLE_SHELF
         return None
+
+
+def deck_tooltip(deck: Deck, handmade: bool) -> str:
+    """An installed deck's facts, one to a line"""
+    lines = [
+        deck.metadata.name,
+        deck_subtitle(deck),
+        LIBRARY["majors_only"] if is_majors_only(deck) else None,
+        fill_count(deck) if handmade else None,
+        LIBRARY["handmade_tooltip"] if handmade else None,
+    ]
+    return "\n".join(line for line in lines if line)
 
 
 def _shelf(identifier, pins, hides):

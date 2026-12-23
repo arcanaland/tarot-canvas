@@ -134,13 +134,10 @@ def test_a_section_with_no_rows_has_no_heading(qtbot, roots):
     assert [kind for kind, _ in rows(page)] == [RowKind.SECTION, RowKind.SOURCE]
 
 
-def test_the_second_line_is_author_and_license_skipping_what_is_absent(page, roots):
-    joiner = label_for("joiner")
-
-    cc0 = "CC0 1.0 Universal"
-    assert row_of(page, "zeta notes").data(SubtitleRole) == f"Zed{joiner}{cc0}"
+def test_the_second_line_is_the_author_alone(page, roots):
+    assert row_of(page, "zeta notes").data(SubtitleRole) == "Zed"
     # The bundled copy, with no author, is shadowed; the user's copy has one
-    assert row_of(page, "Alpha Book").data(SubtitleRole) == f"Ann{joiner}{cc0}"
+    assert row_of(page, "Alpha Book").data(SubtitleRole) == "Ann"
 
 
 def test_an_unknown_license_shows_as_written(qtbot, roots):
@@ -148,7 +145,8 @@ def test_an_unknown_license_shows_as_written(qtbot, roots):
     page = EsotericaPage(EsotericaManager(roots))
     qtbot.addWidget(page)
 
-    assert row_of(page, "Odd").data(SubtitleRole) == "Ask me first"
+    # Not on the row, which carries the author alone
+    assert row_of(page, "Odd").data(SubtitleRole) == ""
     page.select("me/odd")
     assert page.details_pane.license_label.text() == "Ask me first"
 
@@ -524,7 +522,7 @@ def test_pattern_and_about_come_from_related(qtbot, roots):
     page.select("me/r")
 
     assert pane.pattern_label.text() == label_for("pattern.land.arcana/pattern/rider-waite-smith")
-    assert pane.about_label.text() == label_for("joiner").join(
+    assert pane.about_label.text() == "\n".join(
         ["Deck One", label_for("pattern.land.arcana/pattern/thoth")]
     )
 
@@ -558,7 +556,23 @@ def test_the_pane_lists_the_groups_a_source_writes_under(qtbot, roots):
 
     page.select("me/g")
 
-    assert page.details_pane.groups_label.text() == label_for("joiner").join(["suits.wands", "all"])
+    pane = page.details_pane
+    assert pane.groups_chips.tags == ("suits.wands", "all")
+    pane.set_source_file_open(True)
+    assert pane.groups_chips.isVisibleTo(pane)
+
+
+def test_a_source_with_no_groups_hides_the_groups_row(qtbot, roots):
+    write(roots[0], "notes.toml", ANNOTATES + FOOL, identifier="me/notes")
+    page = EsotericaPage(EsotericaManager(roots))
+    qtbot.addWidget(page)
+    pane = page.details_pane
+
+    page.select("me/notes")
+    pane.set_source_file_open(True)
+
+    assert pane.groups_chips.tags == ()
+    assert not pane.groups_chips.isVisibleTo(pane)
 
 
 def test_an_empty_form_label_hides_its_row(qtbot, roots, monkeypatch):

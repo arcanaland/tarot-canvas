@@ -21,6 +21,11 @@ def _is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
+def running_from_bundle() -> bool:
+    """Whether this is a frozen build (the Mac bundle)"""
+    return _is_frozen()
+
+
 def app_id() -> str:
     """The macOS build ID"""
     if not _is_frozen():

@@ -35,16 +35,19 @@ from tarot_canvas.settings import (
     SHOW_AVAILABLE_DECKS_KEY,
     SHOW_WELCOME_KEY,
     THEME_KEY,
+    UPDATES_CHECK_KEY,
     get_reading_text_scale,
     get_settings,
 )
 from tarot_canvas.ui.catalog.client import deck_catalog
 from tarot_canvas.ui.main_window import MainWindow
+from tarot_canvas.ui.strings import UPDATES
 from tarot_canvas.ui.style.theme_manager import ThemeManager, ThemeType
 from tarot_canvas.ui.tabs.canvas_tab import CanvasTab
 from tarot_canvas.ui.widgets.places_sidebar import PlacesSidebar
 from tarot_canvas.ui.windows import background_form, preferences_dialog
 from tarot_canvas.ui.windows.preferences_dialog import PreferencesDialog
+from tarot_canvas.utils import bundle_name, path_helper
 
 
 @pytest.fixture
@@ -302,6 +305,8 @@ def test_restore_defaults_resets_the_form_and_stores_nothing(qtbot, theme_kept):
         False,
         True,
         True,
+        # The update check is only in the Mac bundle
+        None,
         # Hardware acceleration is on the Advanced page, which only Linux has
         True if sys.platform == "linux" else None,
     )
@@ -1007,3 +1012,46 @@ def test_an_edited_image_is_thumbnailed_again(qtbot, backgrounds_base, no_thumbn
     assert grid.is_loading()
     qtbot.waitUntil(lambda: not grid.is_loading())
     assert tile_pixmap(grid, "a.png").toImage().pixelColor(2, 2) == QColor("#30c030")
+
+
+# -- the Mac bundle's update check --------------------------------------------------------
+
+
+@pytest.fixture
+def bundled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A frozen build, keeping the settings store every other test uses"""
+    monkeypatch.setattr(path_helper, "_is_frozen", lambda: True)
+    monkeypatch.setattr(bundle_name, "bundle_identifier", lambda: None)
+
+
+def test_the_update_check_is_offered_only_in_a_bundle(qtbot) -> None:
+    dialog = PreferencesDialog()
+    qtbot.addWidget(dialog)
+
+    assert dialog.update_check_check is None
+    assert len(dialog.form_state()) == len(dialog.stored_state)
+
+
+def test_the_update_check_sits_under_startup_and_round_trips(qtbot, bundled: None) -> None:
+    dialog = PreferencesDialog()
+    qtbot.addWidget(dialog)
+    check = dialog.update_check_check
+    assert check is not None
+    assert check.text() == UPDATES["check_at_startup"]
+    assert check.isChecked()  # on by default
+    form = dialog.show_welcome_check.parentWidget().layout()
+    (welcome_row, _role) = form.getWidgetPosition(dialog.show_welcome_check)
+    assert form.getWidgetPosition(check)[0] == welcome_row + 1
+
+    check.setChecked(False)
+    assert dialog.apply_button.isEnabled()
+    dialog.apply_settings()
+    assert get_settings().value(UPDATES_CHECK_KEY, type=bool) is False
+
+    reopened = PreferencesDialog()
+    qtbot.addWidget(reopened)
+    assert reopened.update_check_check is not None
+    assert not reopened.update_check_check.isChecked()
+
+    reopened.restore_defaults()
+    assert reopened.update_check_check.isChecked()

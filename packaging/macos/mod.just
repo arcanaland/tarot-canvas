@@ -18,6 +18,7 @@ bundle:
     iconutil -c icns "$iconset" -o build/TarotCanvas.icns
   fi
 
+  uv run --locked python ../../scripts/fetch_reference_deck.py
   uv run --locked --group mac pyinstaller --noconfirm --clean \
     --distpath dist --workpath build/pyinstaller tarot-canvas.spec
 

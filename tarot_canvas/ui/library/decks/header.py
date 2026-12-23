@@ -1,16 +1,16 @@
 import html
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from PyQt6.QtCore import QEvent, QPoint, QRect, QSettings, QSize, Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette
+from PyQt6.QtGui import QDesktopServices, QFontMetrics, QIcon, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QFormLayout,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QPushButton,
     QSizePolicy,
+    QStyle,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -26,6 +26,8 @@ from tarot_canvas.settings import (
 )
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.catalog.client import deck_catalog
+from tarot_canvas.ui.copy_menu import add_copy_menu
+from tarot_canvas.ui.icons import deck_icon
 from tarot_canvas.ui.library.decks.deck_cover import DeckCover
 from tarot_canvas.ui.library.decks.deck_metadata import (
     MAKERS,
@@ -52,12 +54,19 @@ from tarot_canvas.ui.widgets.cover_banner import (
     set_banner_text,
 )
 from tarot_canvas.ui.widgets.pane_text import link_html
-from tarot_canvas.ui.widgets.tag_chips import TagChips, normalized_tags
+from tarot_canvas.ui.widgets.placeholder_message import tint_icon
+from tarot_canvas.ui.widgets.tag_chips import TagChips, normalized_tags, wrapping_chips
 
 MEASURE_CHARACTERS = 85
 DESCRIPTION_LINES = 3
 
 BUY_ICON = "wallet-open"
+FACT_ICONS: dict[str, Callable[[], QIcon]] = {
+    "pattern": lambda: QIcon.fromTheme("table"),
+    "count": deck_icon,
+    "surrogate": lambda: QIcon.fromTheme("color-fill"),
+    "licence": lambda: QIcon.fromTheme("license"),
+}
 
 EDGE_MARGIN = 2 * units.LARGE_SPACING
 
@@ -247,7 +256,7 @@ class DetailsForm(QWidget):
             if value == identifier:
                 # Drawn as declared, so a near miss can be read character by character
                 typography.apply(field, typography.Role.BODY, fixed=True)
-            _copy_menu(field, identifier)
+            add_copy_menu(field, lambda: identifier)
             return field
 
         urls = links_for(key, metadata)
@@ -279,12 +288,8 @@ class DetailsForm(QWidget):
         return field
 
     @staticmethod
-    def _tag_chips(raw):
-        chips = TagChips(normalized_tags(raw), measure())
-        policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        policy.setHeightForWidth(True)
-        chips.setSizePolicy(policy)
-        return chips
+    def _tag_chips(raw: object) -> TagChips:
+        return wrapping_chips(normalized_tags(raw), measure())
 
 
 def is_linkable(identifier, decks, entries):
@@ -293,18 +298,6 @@ def is_linkable(identifier, decks, entries):
     if found.kind == PATTERN:
         return bool(pattern_label(identifier))
     return found.deck is not None or found.entry is not None
-
-
-def _copy_menu(label, text):
-    """A context menu on `label` whose one item copies all of `text`"""
-    label.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-
-    def show(pos):
-        menu = QMenu(label)
-        menu.addAction(DECK_VIEW["copy_identifier"], lambda: QApplication.clipboard().setText(text))
-        menu.exec(label.mapToGlobal(pos))
-
-    label.customContextMenuRequested.connect(show)
 
 
 class ElidedLabel(QLabel):
@@ -391,6 +384,8 @@ class DeckHeader(HeaderFrame):
     """An installed deck's cover, name, credits, facts"""
 
     identifier_activated = pyqtSignal(str)
+    # Whether the lines sit on the banner, once the header has decided
+    _on_banner: bool | None = None
 
     def __init__(self, deck, parent=None, cover_cache=None, decks=None, entries=None):
         super().__init__(deck, parent, cover_cache)
@@ -459,12 +454,13 @@ class DeckHeader(HeaderFrame):
         label.setVisible(bool(label.full_text))
         return label
 
-    def _build_facts(self):
-        """Pattern · card count · licence; the pattern and licence only when the deck has them"""
+    def _build_facts(self) -> QHBoxLayout:
+        """The pattern, card count and licence, each after its icon; the pattern and licence
+        only when the deck has them"""
         metadata = self.deck.metadata
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
+        row.setSpacing(units.LARGE_SPACING)
 
         self.facts = {}
         self.count_label = QLabel(DECK_VIEW["card_count"].format(count=len(self.deck.cards)))
@@ -498,18 +494,39 @@ class DeckHeader(HeaderFrame):
             self.licence_label.setToolTip(licence_tooltip(metadata))
             self.facts["licence"] = self.licence_label
 
-        self._separators = []
-        for index, label in enumerate(self.facts.values()):
-            if index:
-                separator = QLabel(" · ")
-                self._separators.append(separator)
-                row.addWidget(separator)
-            row.addWidget(label)
+        self.fact_icons = {}
+        for key, label in self.facts.items():
+            item, self.fact_icons[key] = self._fact_item(label)
+            row.addWidget(item)
         row.addStretch()
         return row
 
-    def _fact_labels(self):
-        return [*self.facts.values(), *self._separators]
+    @staticmethod
+    def _fact_item(label: QLabel) -> tuple[QWidget, QLabel]:
+        """label after a decorative icon, and the icon's label"""
+        item = QWidget()
+        layout = QHBoxLayout(item)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(units.SMALL_SPACING)
+        icon = QLabel()
+        icon.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        layout.addWidget(icon)
+        layout.addWidget(label)
+        return item, icon
+
+    def _draw_fact_icons(self, on_banner: bool) -> None:
+        """In the facts' own colour on the banner, the theme's off it"""
+        size = self.style().pixelMetric(QStyle.PixelMetric.PM_SmallIconSize)
+        dpr = self.devicePixelRatioF()
+        for key, label in self.fact_icons.items():
+            icon = FACT_ICONS[key]()
+            if on_banner:
+                label.setPixmap(QPixmap.fromImage(tint_icon(icon, size, dpr, BANNER_SUBTEXT)))
+            else:
+                label.setPixmap(icon.pixmap(QSize(size, size), dpr))
+
+    def _fact_labels(self) -> list[QLabel]:
+        return list(self.facts.values())
 
     def _build_buy_button(self):
         """A button to the deck's first `buy` link, labelled with its title if it has one."""
@@ -555,7 +572,7 @@ class DeckHeader(HeaderFrame):
             painter.end()
         super().paintEvent(event)
 
-    def _apply_banner_text(self, on_banner):
+    def _apply_banner_text(self, on_banner: bool) -> None:
         """Light text while the lines sit on the banner, palette colours otherwise."""
         set_banner_text(self.title_label, on_banner, BANNER_TEXT, QPalette.ColorRole.WindowText)
         subtext = QPalette.ColorRole.PlaceholderText
@@ -565,3 +582,12 @@ class DeckHeader(HeaderFrame):
             palette = self.pattern_label.palette()
             palette.setColor(QPalette.ColorRole.Link, BANNER_TEXT)
             self.pattern_label.setPalette(palette)
+        self._on_banner = on_banner
+        self._draw_fact_icons(on_banner)
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        # A pixmap, unlike the text beside it, doesn't follow a change of theme
+        redraw = (QEvent.Type.PaletteChange, QEvent.Type.StyleChange)
+        if event.type() in redraw and self._on_banner is not None:
+            self._draw_fact_icons(self._on_banner)

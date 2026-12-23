@@ -1,6 +1,6 @@
 from PyQt6.QtCore import QDate, QDateTime, QLocale, Qt
 
-from tarot_canvas.ui.strings import DATES, READINGS
+from tarot_canvas.ui.strings import DATES
 
 RELATIVE_DATE_DAYS = 30
 SECONDS_PER_DAY = 24 * 60 * 60
@@ -8,21 +8,30 @@ SECONDS_PER_DAY = 24 * 60 * 60
 WEEKDAY_PATTERNS = ("dddd, ", ", dddd", "dddd ", " dddd", "dddd")
 
 
+def _without_weekday(pattern: str) -> str:
+    for weekday in WEEKDAY_PATTERNS:
+        pattern = pattern.replace(weekday, "")
+    return pattern
+
+
 def format_qdate(date):
     """`date` in the system locale's long form, without the weekday."""
     locale = QLocale.system()
-    pattern = locale.dateFormat(QLocale.FormatType.LongFormat)
-
-    for weekday in WEEKDAY_PATTERNS:
-        pattern = pattern.replace(weekday, "")
+    pattern = _without_weekday(locale.dateFormat(QLocale.FormatType.LongFormat))
 
     return locale.toString(date, pattern.strip())
 
 
-def format_qdatetime(datetime):
-    """`datetime`'s date as `format_qdate` writes it, then its time in the locale's short form."""
-    time = QLocale.system().toString(datetime.time(), QLocale.FormatType.ShortFormat)
-    return READINGS["date_and_time"].format(date=format_qdate(datetime.date()), time=time)
+def format_qdatetime(datetime: QDateTime, locale: QLocale | None = None) -> str:
+    """`datetime` as the locale's long date, without the weekday, then its short time
+
+    The locale is the system's unless one is given.
+    """
+    locale = QLocale.system() if locale is None else locale
+    date_pattern = _without_weekday(locale.dateFormat(QLocale.FormatType.LongFormat)).strip()
+    date = locale.toString(datetime.date(), date_pattern)
+    time = locale.toString(datetime.time(), QLocale.FormatType.ShortFormat)
+    return f"{date} {time}"
 
 
 def format_recent(datetime, now=None):

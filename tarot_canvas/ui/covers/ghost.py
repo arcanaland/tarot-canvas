@@ -1,7 +1,7 @@
 """Covers for decks that aren't installed yet."""
 
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSizeF, Qt
-from PyQt6.QtGui import QColor, QGuiApplication, QIcon
+from PyQt6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette
 
 from tarot_canvas.ui import units
 
@@ -89,19 +89,28 @@ def paint_ghost_cover(
     painter.restore()
 
 
-def paint_emblem(painter, cover, icon, palette, bottom=None):
-    """icon in a circle in cover's bottom-right corner, above bottom if given"""
+def paint_emblem(
+    painter: QPainter,
+    cover: QRect,
+    icon: QIcon | None,
+    palette: QPalette,
+    bottom: int | None = None,
+    *,
+    left: bool = False,
+) -> None:
+    """icon in a circle in cover's bottom-right corner, or bottom-left, above bottom if given"""
     if icon is None or icon.isNull():
         return
     bottom = cover.bottom() if bottom is None else bottom
     extent = max(EMBLEM_MIN, round(min(cover.width(), cover.height()) * EMBLEM_FRACTION))
     plate = QRect(0, 0, extent, extent)
-    plate.moveBottomRight(QPoint(cover.right() - EMBLEM_MARGIN, bottom - EMBLEM_MARGIN))
+    if left:
+        plate.moveBottomLeft(QPoint(cover.left() + EMBLEM_MARGIN, bottom - EMBLEM_MARGIN))
+    else:
+        plate.moveBottomRight(QPoint(cover.right() - EMBLEM_MARGIN, bottom - EMBLEM_MARGIN))
     painter.save()
-    ground = QColor(palette.window().color())
-    ground.setAlpha(EMBLEM_PLATE_ALPHA)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(ground)
+    painter.setBrush(_plate_colour(palette))
     painter.drawEllipse(plate)
 
     extent = round(plate.width() * EMBLEM_GLYPH_FRACTION)
@@ -109,6 +118,12 @@ def paint_emblem(painter, cover, icon, palette, bottom=None):
     glyph.moveCenter(plate.center())
     icon.paint(painter, glyph)
     painter.restore()
+
+
+def _plate_colour(palette: QPalette) -> QColor:
+    ground = QColor(palette.window().color())
+    ground.setAlpha(EMBLEM_PLATE_ALPHA)
+    return ground
 
 
 def _paint_bar(painter, cover, progress, palette):

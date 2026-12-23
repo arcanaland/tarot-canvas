@@ -1,11 +1,11 @@
 import html
 import os
 
-from PyQt6.QtCore import QEvent, Qt, pyqtSlot
+from PyQt6.QtCore import QEvent, QLocale, Qt, pyqtSlot
 from PyQt6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from tarot_canvas.models.deck_library import DeckLibrary
-from tarot_canvas.models.deck_types import CardKind
+from tarot_canvas.models.deck_types import Card, CardKind
 from tarot_canvas.models.esoterica import get_esoterica_manager
 from tarot_canvas.models.esoterica_events import esoterica_events
 from tarot_canvas.models.esoterica_registry import Role
@@ -13,19 +13,34 @@ from tarot_canvas.models.note_events import note_events
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.card_view.esoterica_tab import (
     Byline,
-    byline_row,
     draw_reseated_icon,
     lead_of,
     lead_row,
     reseated_note,
 )
 from tarot_canvas.ui.card_view.notes_section import NotesSection
+from tarot_canvas.ui.copy_menu import add_copy_menu
 from tarot_canvas.ui.palette import muted_text, with_text_colour
 from tarot_canvas.ui.passage_metrics import TITLE_TO_AUTHOR
-from tarot_canvas.ui.strings import CARD_VIEW, label_for
+from tarot_canvas.ui.strings import CARD_VIEW
+from tarot_canvas.ui.widgets.credit import byline_row
 
 # Whose words head the Overview, in order of preference
 HEADLINE_ROLES = (Role.KEYWORDS, Role.EPITHET)
+
+BREADCRUMB_SEPARATOR = "\N{EN SPACE}\N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK}\N{EN SPACE}"
+
+
+def breadcrumb_of(card: Card) -> list[str]:
+    """The canonical ID read segment by segment"""
+    arcana = card.kind.value.replace("_", " ").title()
+    match card:
+        case Card(kind=CardKind.MAJOR, number=str(number)) if number != card.display_name:
+            return [arcana, number]
+        case Card(kind=CardKind.MINOR, suit_key=str(suit_key), rank_key=str(rank_key)):
+            return [arcana, suit_key.capitalize(), rank_key.capitalize()]
+        case _:
+            return [arcana]
 
 
 def _first_lead(readings):
@@ -63,7 +78,8 @@ class OverviewTab(QWidget):
         self.deck = deck
 
         self.name_label = None
-        # The type and the number, or suit and rank; then the deck as a link
+        # Where the card sits in the deck, quietly, with its canonical ID on hover; then the
+        # deck as a link
         self.subtitle = None
         self.deck_value = None
 
@@ -104,6 +120,7 @@ class OverviewTab(QWidget):
         self.subtitle.setWordWrap(True)
         self.subtitle.setTextFormat(Qt.TextFormat.PlainText)
         self.subtitle.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        add_copy_menu(self.subtitle, lambda: self.card.canonical_id)
         layout.addWidget(self.subtitle)
 
         self.deck_value = QLabel()
@@ -193,18 +210,15 @@ class OverviewTab(QWidget):
             f"{html.escape(self.deck.metadata.name)}</a>"
         )
 
-    def update_subtitle(self):
-        """The human-readable canonical ID"""
+    def update_subtitle(self) -> None:
+        """Where the card sits in the deck, and its canonical ID"""
         if not self.subtitle or not self.card:
             return
         card = self.card
-        facts = [card.kind.value.replace("_", " ").title()]
-        if card.kind is CardKind.MINOR:
-            facts.append(card.suit_key.capitalize())
-            facts.append(card.rank_key.capitalize())
-        elif card.number and card.number != card.display_name:
-            facts.append(card.number)
-        self.subtitle.setText(label_for("joiner").join(facts))
+        segments = breadcrumb_of(card)
+        self.subtitle.setText(BREADCRUMB_SEPARATOR.join(segments))
+        # Read as the names, not as "greater than"
+        self.subtitle.setAccessibleName(QLocale.system().createSeparatedList(segments))
 
         # The raw canonical ID
         self.subtitle.setToolTip(card.canonical_id)

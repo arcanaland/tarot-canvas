@@ -40,15 +40,18 @@ from tarot_canvas.settings import (
     SHOW_AVAILABLE_DECKS_DEFAULT,
     SHOW_AVAILABLE_DECKS_KEY,
     SHOW_WELCOME_DEFAULT,
+    UPDATES_CHECK_DEFAULT,
     get_motion_level,
     get_settings,
     get_show_welcome,
+    get_update_check,
     set_show_welcome,
+    set_update_check,
 )
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.canvas.gl_marker import clear_marker
 from tarot_canvas.ui.icons import LIBRARY_ICON
-from tarot_canvas.ui.strings import MAIN_WINDOW, PREFERENCES
+from tarot_canvas.ui.strings import MAIN_WINDOW, PREFERENCES, UPDATES
 from tarot_canvas.ui.style.theme_manager import ThemeManager, ThemeType
 from tarot_canvas.ui.widgets.pane_text import pane_form
 from tarot_canvas.ui.widgets.places_sidebar import PlacesSidebar
@@ -60,6 +63,7 @@ from tarot_canvas.ui.windows.background_form import (
     select_data,
 )
 from tarot_canvas.ui.windows.shortcuts_page import ShortcutsPage
+from tarot_canvas.utils.path_helper import running_from_bundle
 
 THEME_LABELS = (
     (ThemeType.SYSTEM.value, PREFERENCES["theme_system"]),
@@ -88,11 +92,12 @@ class PreferencesDialog(QDialog):
 
     DEFAULT_SIZE = QSize(40 * units.GRID_UNIT, 26 * units.GRID_UNIT)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(PREFERENCES["title"])
         self.stored_state = None
         self.hardware_acceleration_check = None
+        self.update_check_check = None
         # Each scope's ground as edited, None for a kind that follows every canvas
         self.background_grounds = {}
         self.background_scope = EVERY_CANVAS
@@ -179,6 +184,8 @@ class PreferencesDialog(QDialog):
         self.shortcuts_page.changed.connect(self.update_apply_button)
         if self.hardware_acceleration_check:
             self.hardware_acceleration_check.toggled.connect(self.update_apply_button)
+        if self.update_check_check:
+            self.update_check_check.toggled.connect(self.update_apply_button)
 
     def pages(self):
         """The sidebar's pages in order"""
@@ -206,7 +213,7 @@ class PreferencesDialog(QDialog):
         self.page_stack.setCurrentIndex(row)
         self.page_title.setText(self.page_list.item(row).text())
 
-    def build_appearance_page(self):
+    def build_appearance_page(self) -> QWidget:
         page = QWidget()
         form = pane_form()
         self.theme_combo = keyed_combo(THEME_LABELS)
@@ -215,6 +222,10 @@ class PreferencesDialog(QDialog):
         form.addRow(PREFERENCES["text_size"], self.text_size_combo)
         self.show_welcome_check = QCheckBox(MAIN_WINDOW["welcome_show_at_startup"])
         form.addRow(PREFERENCES["startup_label"], self.show_welcome_check)
+        if running_from_bundle():
+            # Read at launch, so a change takes effect at the next one
+            self.update_check_check = QCheckBox(UPDATES["check_at_startup"])
+            form.addRow("", self.update_check_check)
         page.setLayout(form)
         return page
 
@@ -322,7 +333,7 @@ class PreferencesDialog(QDialog):
         self.shortcuts_page = ShortcutsPage()
         return self.shortcuts_page
 
-    def form_state(self):
+    def form_state(self) -> tuple[object, ...]:
         """What the form says, in the terms it is stored in"""
         return (
             self.theme_combo.currentData(),
@@ -334,6 +345,7 @@ class PreferencesDialog(QDialog):
             self.canvas_guides_check.isChecked(),
             self.show_available_decks_check.isChecked(),
             self.show_welcome_check.isChecked(),
+            self.update_check_check.isChecked() if self.update_check_check else None,
             self.hardware_acceleration_check.isChecked()
             if self.hardware_acceleration_check
             else None,
@@ -348,16 +360,17 @@ class PreferencesDialog(QDialog):
 
     def show_state(
         self,
-        theme,
-        text_size,
-        grounds,
-        motion,
-        tab_minimap,
-        guides,
-        show_available,
-        show_welcome,
-        hardware_acceleration,
-    ):
+        theme: str,
+        text_size: int,
+        grounds: dict[str, Ground | None],
+        motion: str,
+        tab_minimap: bool,
+        guides: bool,
+        show_available: bool,
+        show_welcome: bool,
+        update_check: bool,
+        hardware_acceleration: bool,
+    ) -> None:
         select_data(self.theme_combo, theme)
         select_data(self.text_size_combo, text_size)
         self.background_grounds = dict(grounds)
@@ -367,11 +380,13 @@ class PreferencesDialog(QDialog):
         self.canvas_guides_check.setChecked(guides)
         self.show_available_decks_check.setChecked(show_available)
         self.show_welcome_check.setChecked(show_welcome)
+        if self.update_check_check:
+            self.update_check_check.setChecked(update_check)
         if self.hardware_acceleration_check:
             self.hardware_acceleration_check.setChecked(hardware_acceleration)
         self.update_apply_button()
 
-    def load_settings(self):
+    def load_settings(self) -> None:
         settings = get_settings()
         self.background_form.reload()
         self.show_state(
@@ -386,6 +401,7 @@ class PreferencesDialog(QDialog):
             bool(settings.value(CANVAS_GUIDES_KEY, CANVAS_GUIDES_DEFAULT, type=bool)),
             bool(settings.value(SHOW_AVAILABLE_DECKS_KEY, SHOW_AVAILABLE_DECKS_DEFAULT, type=bool)),
             get_show_welcome(settings),
+            get_update_check(settings),
             self.stored_hardware_acceleration(settings),
         )
         self.shortcuts_page.load()
@@ -398,7 +414,7 @@ class PreferencesDialog(QDialog):
             settings.value(HARDWARE_ACCELERATION_KEY, HARDWARE_ACCELERATION_DEFAULT, type=bool)
         )
 
-    def restore_defaults(self):
+    def restore_defaults(self) -> None:
         self.show_state(
             ThemeType.SYSTEM.value,
             READING_TEXT_SCALE_DEFAULT,
@@ -408,11 +424,12 @@ class PreferencesDialog(QDialog):
             CANVAS_GUIDES_DEFAULT,
             SHOW_AVAILABLE_DECKS_DEFAULT,
             SHOW_WELCOME_DEFAULT,
+            UPDATES_CHECK_DEFAULT,
             HARDWARE_ACCELERATION_DEFAULT,
         )
         self.shortcuts_page.reset()
 
-    def apply_settings(self):
+    def apply_settings(self) -> None:
         settings = get_settings()
         grounds = self.edited_backgrounds()
         grounds[EVERY_CANVAS].to_settings(settings)
@@ -424,6 +441,8 @@ class PreferencesDialog(QDialog):
         settings.setValue(CANVAS_GUIDES_KEY, self.canvas_guides_check.isChecked())
         settings.setValue(SHOW_AVAILABLE_DECKS_KEY, self.show_available_decks_check.isChecked())
         set_show_welcome(self.show_welcome_check.isChecked(), settings)
+        if self.update_check_check:
+            set_update_check(self.update_check_check.isChecked(), settings)
         if self.hardware_acceleration_check:
             enabled = self.hardware_acceleration_check.isChecked()
             if enabled and not self.stored_hardware_acceleration(settings):

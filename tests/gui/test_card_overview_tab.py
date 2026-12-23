@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 from PyQt6 import sip
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import QLocale, QPoint, pyqtSignal
 from PyQt6.QtGui import QPalette
-from PyQt6.QtWidgets import QFrame, QGridLayout, QLabel, QWidget
+from PyQt6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QMenu, QWidget
 
 from tarot_canvas.models.deck_types import Card, CardKind, DeckMetadata, DeckRelation
 from tarot_canvas.models.esoterica import Entry, SourceReading
@@ -14,7 +14,7 @@ from tarot_canvas.models.esoterica_registry import PASSAGES, Role
 from tarot_canvas.models.note_events import note_events
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.card_view import overview_tab
-from tarot_canvas.ui.card_view.overview_tab import OverviewTab
+from tarot_canvas.ui.card_view.overview_tab import BREADCRUMB_SEPARATOR, OverviewTab
 from tarot_canvas.ui.palette import muted_text
 
 MAJOR = Card(
@@ -99,10 +99,14 @@ class FakeDeck:
     metadata = DeckMetadata(name="Rider-Waite-Smith")
 
 
-def test_a_major_arcanum_has_its_type_and_number_then_its_deck_under_the_name(qtbot):
+def test_a_major_arcanum_has_its_arcana_then_its_deck_under_the_name(qtbot):
     tab = make_tab(qtbot, MAJOR, FakeDeck())
 
-    assert tab.subtitle.text() == "Major Arcana · X"
+    # The number is the title's business, not the subtitle's
+    assert tab.subtitle.text() == f"Major Arcana{BREADCRUMB_SEPARATOR}X"
+    assert tab.subtitle.accessibleName() == QLocale.system().createSeparatedList(
+        ["Major Arcana", "X"]
+    )
     assert tab.deck_value.text() == (
         "<a href='deck:/decks/rider-waite-smith'>Rider-Waite-Smith</a>"
     )
@@ -110,17 +114,22 @@ def test_a_major_arcanum_has_its_type_and_number_then_its_deck_under_the_name(qt
     assert tab.deck_value.y() == tab.subtitle.geometry().bottom() + 1
 
 
-def test_a_minor_arcanum_has_its_type_suit_and_rank_under_the_name(qtbot):
+def test_a_minor_arcanum_has_its_arcana_suit_and_rank(qtbot):
     tab = make_tab(qtbot, MINOR, FakeDeck())
 
-    assert tab.subtitle.text() == "Minor Arcana · Cups · Three"
+    assert tab.subtitle.text() == BREADCRUMB_SEPARATOR.join(["Minor Arcana", "Cups", "Three"])
+    assert tab.subtitle.accessibleName() == QLocale.system().createSeparatedList(
+        ["Minor Arcana", "Cups", "Three"]
+    )
 
 
 def test_a_deck_that_renames_its_suit_and_rank_still_gives_the_canonical_ones(qtbot):
-    renamed = replace(MINOR, display_suit="Honey Pots", display_rank="Trio")
+    renamed = replace(
+        MINOR, display_name="Valet de Bâton", display_suit="Bâtons", display_rank="Valet"
+    )
     tab = make_tab(qtbot, renamed, FakeDeck())
 
-    assert tab.subtitle.text() == "Minor Arcana · Cups · Three"
+    assert tab.subtitle.text() == BREADCRUMB_SEPARATOR.join(["Minor Arcana", "Cups", "Three"])
 
 
 def test_without_a_deck_there_is_no_deck_line(qtbot):
@@ -129,7 +138,13 @@ def test_without_a_deck_there_is_no_deck_line(qtbot):
     assert not tab.deck_value.isVisible()
 
 
-def test_an_unnumbered_major_has_only_its_type(qtbot):
+def test_without_a_deck_a_major_still_has_its_arcana_and_number(qtbot):
+    tab = make_tab(qtbot, MAJOR)
+
+    assert tab.subtitle.text() == f"Major Arcana{BREADCRUMB_SEPARATOR}X"
+
+
+def test_an_unnumbered_major_has_only_its_arcana(qtbot):
     tab = make_tab(qtbot, replace(MAJOR, display_name="Le Mat", number=None))
 
     assert tab.subtitle.text() == "Major Arcana"
@@ -139,6 +154,18 @@ def test_a_major_titled_by_its_numeral_does_not_repeat_it(qtbot):
     tab = make_tab(qtbot, replace(MAJOR, display_name="XIII", number="XIII"))
 
     assert tab.subtitle.text() == "Major Arcana"
+
+
+def test_the_subtitle_copies_the_canonical_id_of_the_card_shown_now(qtbot, monkeypatch):
+    tab = make_tab(qtbot, MAJOR, FakeDeck())
+    tab.update_card_info(MINOR, FakeDeck())
+    shown = []
+    monkeypatch.setattr(QMenu, "exec", lambda menu, *_: shown.append(menu))
+
+    tab.subtitle.customContextMenuRequested.emit(QPoint(0, 0))
+    shown[0].actions()[0].trigger()
+
+    assert QApplication.clipboard().text() == MINOR.canonical_id
 
 
 def test_hovering_the_subtitle_gives_the_canonical_id(qtbot):
@@ -152,13 +179,13 @@ def test_hovering_the_subtitle_gives_the_canonical_id(qtbot):
 
 
 def test_switching_card_type_redraws_the_subtitle(qtbot):
-    tab = make_tab(qtbot, MAJOR)
+    tab = make_tab(qtbot, MAJOR, FakeDeck())
 
-    tab.update_card_info(MINOR, None)
-    assert tab.subtitle.text() == "Minor Arcana · Cups · Three"
+    tab.update_card_info(MINOR, FakeDeck())
+    assert tab.subtitle.text() == BREADCRUMB_SEPARATOR.join(["Minor Arcana", "Cups", "Three"])
 
-    tab.update_card_info(MAJOR, None)
-    assert tab.subtitle.text() == "Major Arcana · X"
+    tab.update_card_info(MAJOR, FakeDeck())
+    assert tab.subtitle.text() == f"Major Arcana{BREADCRUMB_SEPARATOR}X"
 
 
 def test_no_frame_or_grid_is_left(qtbot):
@@ -173,7 +200,7 @@ def test_the_keywords_lead_with_their_source_under_them(qtbot, readings):
     tab = make_tab(qtbot, MAJOR)
 
     assert tab.headline.isVisible()
-    assert tab.lead.text() == "fortune · cycles · fate"
+    assert tab.lead.text() == "\u00a0⬦ ".join(["fortune", "cycles", "fate"])
     assert tab.lead.font() == typography.font(typography.Role.HEADING_2, primary=True)
     assert ">Mark McElroy</a>" in tab.headline_source.text()
     assert tab.headline_source.toolTip() == "A Guide to Tarot Card Meanings"
@@ -185,7 +212,7 @@ def test_keywords_beat_an_epithet_from_an_earlier_source(qtbot, readings):
     readings += [EPITHET_ONLY, MCELROY]
     tab = make_tab(qtbot, MAJOR)
 
-    assert tab.lead.text() == "fortune · cycles · fate"
+    assert tab.lead.text() == "\u00a0⬦ ".join(["fortune", "cycles", "fate"])
     assert ">Mark McElroy</a>" in tab.headline_source.text()
 
 
@@ -211,7 +238,7 @@ def test_the_headline_follows_the_sources_without_reopening_the_tab(qtbot, readi
     readings.append(MCELROY)
     esoterica_events().sources_changed.emit()
     assert tab.headline.isVisible()
-    assert tab.lead.text() == "fortune · cycles · fate"
+    assert tab.lead.text() == "\u00a0⬦ ".join(["fortune", "cycles", "fate"])
 
 
 def test_a_destroyed_tab_no_longer_follows_notes_or_sources(qtbot, readings):

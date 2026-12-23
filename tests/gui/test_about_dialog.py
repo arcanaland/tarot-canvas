@@ -49,7 +49,15 @@ def test_about_tab_shows_the_metainfo_summary(dialog):
 
 
 def test_tabs_for_the_bundled_metainfo(dialog):
-    assert _tab_titles(dialog) == ["About", "What's New", "Authors"]
+    assert _tab_titles(dialog) == ["About", "What's New", "Authors", "Credits"]
+
+
+def test_credits_tab_links_the_icon_source(dialog):
+    assert 'href="https://game-icons.net"' in _tab_text(dialog, "Credits")
+
+
+def test_credits_tab_credits_the_divinatory_meanings(dialog):
+    assert 'href="https://www.markmcelroy.com/"' in _tab_text(dialog, "Credits")
 
 
 def test_whats_new_has_notes_for_the_running_version(dialog):
@@ -81,7 +89,7 @@ def test_whats_new_shows_a_release_ahead_of_the_running_version(qtbot):
 def test_no_whats_new_tab_without_releases(qtbot):
     dialog = _dialog_for(qtbot, releases=())
 
-    assert _tab_titles(dialog) == ["About", "Authors"]
+    assert _tab_titles(dialog) == ["About", "Authors", "Credits"]
     assert dialog.whats_new is None
 
 
@@ -153,5 +161,5 @@ def test_opens_when_the_metainfo_cannot_be_parsed(qtbot, monkeypatch, caplog):
 
     dialog = AboutDialog(about=data)
     qtbot.addWidget(dialog)
-    assert _tab_titles(dialog) == ["About", "Authors"]
+    assert _tab_titles(dialog) == ["About", "Authors", "Credits"]
     assert about_module.FALLBACK_SUMMARY in _tab_text(dialog, "About")

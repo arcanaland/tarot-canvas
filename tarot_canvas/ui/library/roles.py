@@ -8,6 +8,8 @@ CoverPathRole = Qt.ItemDataRole.UserRole + 3
 PreviewRole = Qt.ItemDataRole.UserRole + 15
 # Short text at a row's trailing end, before its buttons, or None for none
 BadgeRole = Qt.ItemDataRole.UserRole + 16
+# Short text at the subtitle line's trailing end, or None for none; it reads with the title
+SubtitleBadgeRole = Qt.ItemDataRole.UserRole + 17
 # True on a heading row. A model answers it and gives the row no flags, so it is never selected
 SectionRole = Qt.ItemDataRole.UserRole + 40
 # Whether the user pinned the row (curation, in models.library_curation)

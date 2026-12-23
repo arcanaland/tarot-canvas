@@ -18,13 +18,14 @@ from tarot_canvas.ui.library.decks.model import (
     DeckRole,
     EntryRole,
     HandmadeRole,
+    MajorsOnlyRole,
     StateRole,
-    deck_subtitle,
     is_majors_only,
 )
 from tarot_canvas.ui.library.roles import (
     SORT_COUNT,
     SORT_NAME,
+    BadgeRole,
     CoverPathRole,
     SectionRole,
     SubtitleRole,
@@ -72,18 +73,30 @@ def catalog_entry(slug, **overrides):
     return entry
 
 
-def test_majors_only_deck_is_labelled():
+def test_majors_only_deck_is_marked_apart_from_its_author(qapp):
     deck = fake_deck("Share The Magic", author="Lila Hunnisett", majors=22, minors=0)
+    model = DeckListModel([deck])
+    row = model.index(0, 0)
+
     assert is_majors_only(deck)
-    assert deck_subtitle(deck) == "Lila Hunnisett • majors only"
-    assert deck_subtitle(deck, abbreviated=True) == "Lila Hunnisett • majors"
+    assert row.data(SubtitleRole) == "Lila Hunnisett"
+    assert row.data(MajorsOnlyRole) is True
+    assert row.data(Qt.ItemDataRole.ToolTipRole).splitlines() == [
+        "Share The Magic",
+        "Lila Hunnisett",
+        LIBRARY["majors_only"],
+    ]
 
 
-def test_partial_deck_gets_no_label_rather_than_a_wrong_one():
+def test_partial_deck_gets_no_label_rather_than_a_wrong_one(qapp):
     """Majors plus one suit is not 'majors only'; a wrong label is worse than none."""
     deck = fake_deck("Partial", majors=22, minors=14)
+    model = DeckListModel([deck])
+    row = model.index(0, 0)
+
     assert not is_majors_only(deck)
-    assert deck_subtitle(deck) == "Unknown"
+    assert row.data(SubtitleRole) == "Unknown"
+    assert row.data(MajorsOnlyRole) is False
 
 
 def test_full_deck_is_not_labelled_majors_only():
@@ -328,11 +341,14 @@ def test_a_handmade_decks_row_counts_its_progress(handmade_paths):
     made = model.index(0, 0)
     count = DECK_VIEW["fill_count"].format(placed=1, expected=22)
 
-    assert made.data(SubtitleRole) == f"Me • {LIBRARY['majors_only']} • {count}"
+    assert made.data(SubtitleRole) == "Me"
+    assert made.data(BadgeRole) is None
     assert made.data(CardCountRole) == 1
     assert made.data(Qt.ItemDataRole.ToolTipRole).splitlines() == [
         "Made",
-        f"Me • {LIBRARY['majors_only']} • {count}",
+        "Me",
+        LIBRARY["majors_only"],
+        count,
         LIBRARY["handmade_tooltip"],
     ]
     assert made.data(HandmadeRole) is True
@@ -342,7 +358,12 @@ def test_an_installed_decks_row_is_unchanged(handmade_paths):
     model = handmade_and_installed(handmade_paths)
     bought = model.index(1, 0)
 
-    assert bought.data(SubtitleRole) == f"Them • {LIBRARY['majors_only']}"
+    assert bought.data(SubtitleRole) == "Them"
+    assert bought.data(BadgeRole) is None
     assert bought.data(CardCountRole) == 22
-    assert bought.data(Qt.ItemDataRole.ToolTipRole) == f"Bought\nThem • {LIBRARY['majors_only']}"
+    assert bought.data(Qt.ItemDataRole.ToolTipRole).splitlines() == [
+        "Bought",
+        "Them",
+        LIBRARY["majors_only"],
+    ]
     assert bought.data(HandmadeRole) is False

@@ -274,6 +274,33 @@ def set_show_welcome(shown, settings=None):
     welcome_events().show_at_startup_changed.emit(bool(shown))
 
 
+# Whether the Mac version checks for updates
+UPDATES_CHECK_KEY = "updates/check_at_startup"
+UPDATES_CHECK_DEFAULT = True
+UPDATES_SKIPPED_KEY = "updates/skipped_version"
+UPDATES_SKIPPED_DEFAULT = ""
+
+
+def get_update_check(settings: QSettings | None = None) -> bool:
+    settings = settings or get_settings()
+    return bool(settings.value(UPDATES_CHECK_KEY, UPDATES_CHECK_DEFAULT, type=bool))
+
+
+def set_update_check(enabled: bool, settings: QSettings | None = None) -> None:
+    settings = settings or get_settings()
+    settings.setValue(UPDATES_CHECK_KEY, bool(enabled))
+
+
+def get_skipped_update(settings: QSettings | None = None) -> str:
+    settings = settings or get_settings()
+    return str(settings.value(UPDATES_SKIPPED_KEY, UPDATES_SKIPPED_DEFAULT, type=str))
+
+
+def set_skipped_update(tag: str, settings: QSettings | None = None) -> None:
+    settings = settings or get_settings()
+    settings.setValue(UPDATES_SKIPPED_KEY, tag)
+
+
 # for the Preferences window size
 PREFERENCES_GEOMETRY_KEY = "preferences/geometry"
 
