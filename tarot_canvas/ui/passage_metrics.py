@@ -10,6 +10,8 @@ CORNER_RADIUS = 4
 
 TITLE_TO_AUTHOR = 0  # the HIG's title-to-subtitle spacing
 HEADING_TO_BODY = 8  # largeSpacing; the HIG's row says smallSpacing (4). Tune by eye
+# The source line to the lead under it: a label over its heading, closer than the rows below
+CREDIT_TO_LEAD = HEADING_TO_BODY
 # The source line and lead to the first row: as far as the frame's edge is from them, and
 # further than rows are from each other, so they read as the frame's header
 HEADER_TO_ROWS = PADDING

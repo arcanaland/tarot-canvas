@@ -199,8 +199,7 @@ def notes_text(key):
 
 # Esoterica, in a card view and in the Library
 ESOTERICA = {
-    # Between the values of an array, such as keywords
-    "joiner": " · ",
+    "joiner": "\u00a0⬦ ",
     # Passages
     "text": "Commentary",
     "reversed.text": "Reversed",
@@ -586,13 +585,7 @@ SPREADS = {
     "source_author_title": "Author",
     "source_note_title": "Note",
     "add_source": "Add Source",
-    "source_took": "{taken} from {source}",
     "source_year": "{source} ({year})",
-    "took_positions": "positions",
-    "took_layout": "layout",
-    "took_words": "wording",
-    "took_list_separator": ", ",  # for i18n
-    "took_last_pair": "{rest} and {last}",
     "remove_source": "Remove Source",
     "slots_title": "Card Slots",
     "slots_empty": "No cards yet",
@@ -852,7 +845,6 @@ READINGS = {
     "reversals_with": "With reversals",
     "reversals_without": "Without reversals",
     "card_reversed": "{card} (reversed)",
-    "date_and_time": "{date} · {time}",
     "short_deal": "No more cards (dealt all {dealt})",
     "save_reading": "Save Canvas",
     "date_tooltip": "When the reading was performed",
@@ -886,7 +878,8 @@ READINGS = {
     "library_resume": "Resume Reading",
     "library_rename": "Rename Entry",
     "library_menu_tooltip": "Entry details",
-    "library_meta": "{when} · {spread}",
+    "pane_spread": "Spread:",
+    "pane_date": "Date:",
     "library_revealed": "{turned} of {total} revealed",
     "sort_oldest": "Oldest",
     "sort_tooltip": "Sort entries",

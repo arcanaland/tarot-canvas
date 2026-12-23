@@ -5,7 +5,8 @@ import tomllib
 import zipfile
 
 import pytest
-from PyQt6.QtWidgets import QDialog
+from PyQt6.QtGui import QFontDatabase
+from PyQt6.QtWidgets import QDialog, QHeaderView
 
 from tarot_canvas.models import deck_writer as writer
 from tarot_canvas.models.card_ids import CANONICAL_CARD_IDS
@@ -330,9 +331,17 @@ def test_the_findings_dialog_groups_by_card_and_hides_details(qtbot, minimal_dec
     ]
     fool = tops[1]
     assert [fool.child(i).text(0) for i in range(fool.childCount())] == ["bad zero", "an info"]
-    assert fool.child(0).text(1) == "e2 · cards.x"
+    assert [fool.child(0).text(column) for column in range(3)] == ["bad zero", "e2", "cards.x"]
+    assert fool.child(1).text(2) == ""
+    fixed = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+    assert fool.child(0).font(1).family() == fixed
+    assert fool.child(0).font(2).family() == fixed
+    assert fool.child(0).font(0).family() != fixed
     assert fool.child(1).isHidden()
-    assert tops[2].child(0).toolTip(0) == "https://x/1"
+    assert [tops[2].child(0).toolTip(column) for column in range(3)] == ["https://x/1"] * 3
+    header = tree.header()
+    assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Stretch
+    assert header.sectionResizeMode(2) == QHeaderView.ResizeMode.ResizeToContents
 
     dialog.details_box.setChecked(True)
     assert not fool.child(1).isHidden()

@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QLabel,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -17,7 +18,9 @@ from tarot_canvas.models.ground import drawn, ground_kind
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.canvas.detail import card_unit_size
 from tarot_canvas.ui.canvas.reading_note import note_path
+from tarot_canvas.ui.canvas.saved_canvas import local_qdatetime
 from tarot_canvas.ui.canvas.tab_icon import DIAGRAM, layout_marks, reading_marks
+from tarot_canvas.ui.dates import format_qdatetime
 from tarot_canvas.ui.library.cards import card_in
 from tarot_canvas.ui.library.diagram import LayoutDiagram
 from tarot_canvas.ui.library.readings.model import (
@@ -25,14 +28,14 @@ from tarot_canvas.ui.library.readings.model import (
     card_row_text,
     is_sandbox,
     label,
-    meta_text,
     open_icon,
     open_text,
+    spread_text,
 )
 from tarot_canvas.ui.strings import READINGS
 from tarot_canvas.ui.widgets.expand_button import ExpandButton
 from tarot_canvas.ui.widgets.markdown_view import MarkdownView
-from tarot_canvas.ui.widgets.pane_text import pane_text
+from tarot_canvas.ui.widgets.pane_text import pane_form, pane_text
 
 log = logging.getLogger(__name__)
 
@@ -138,8 +141,12 @@ class ReadingDetailsPane(QWidget):
         self._details = None
 
         self.heading_label = typography.apply(pane_text(), typography.Role.HEADING_1, primary=True)
-        self.meta_label = typography.apply(pane_text(), typography.Role.SMALL)
-        self.meta_label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        # What it was dealt from and when, small and muted under the heading
+        self.facts = pane_form()
+        self.facts.setContentsMargins(0, 0, 0, 0)
+        self.facts.setVerticalSpacing(0)
+        self.spread_label = self._add_fact(READINGS["pane_spread"])
+        self.date_label = self._add_fact(READINGS["pane_date"])
 
         self.open_button = QPushButton(QIcon.fromTheme("document-open"), READINGS["library_open"])
         self.open_button.clicked.connect(self._on_open)
@@ -148,7 +155,7 @@ class ReadingDetailsPane(QWidget):
         heading_column.setContentsMargins(0, 0, 0, 0)
         heading_column.setSpacing(units.SMALL_SPACING)
         heading_column.addWidget(self.heading_label)
-        heading_column.addWidget(self.meta_label)
+        heading_column.addLayout(self.facts)
 
         heading_row = QHBoxLayout()
         heading_row.setContentsMargins(0, 0, 0, 0)
@@ -205,6 +212,16 @@ class ReadingDetailsPane(QWidget):
         layout.addLayout(heading_row)
         layout.addWidget(self.scroll_area, 1)
 
+    def _add_fact(self, text: str) -> QLabel:
+        """A muted row of the facts form; its value label"""
+        name = typography.apply(QLabel(text), typography.Role.SMALL)
+        name.setTextFormat(Qt.TextFormat.PlainText)
+        value = typography.apply(pane_text(), typography.Role.SMALL)
+        for part in (name, value):
+            part.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        self.facts.addRow(name, value)
+        return value
+
     def details(self):
         """The ReadingRow shown, or None"""
         return self._details
@@ -241,7 +258,8 @@ class ReadingDetailsPane(QWidget):
 
         reading = row.reading
         self.heading_label.setText(label(reading))
-        self.meta_label.setText(meta_text(row))
+        self.spread_label.setText(spread_text(row))
+        self.date_label.setText(format_qdatetime(local_qdatetime(reading.date)))
         self.open_button.setText(open_text(row))
         self.open_button.setIcon(QIcon.fromTheme(open_icon(row)))
 

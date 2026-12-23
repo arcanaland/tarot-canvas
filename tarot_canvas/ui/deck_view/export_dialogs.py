@@ -1,12 +1,13 @@
 """The dialogs for exporting decks"""
 
 from PyQt6.QtCore import QEvent, Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QIcon, QPalette
+from PyQt6.QtGui import QDesktopServices, QFontDatabase, QIcon, QPalette
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDialog,
     QDialogButtonBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -18,7 +19,8 @@ from PyQt6.QtWidgets import (
 )
 
 from tarot_canvas.models.card_ids import CANONICAL_CARD_IDS
-from tarot_canvas.models.deck_validation import Level
+from tarot_canvas.models.deck_types import Deck
+from tarot_canvas.models.deck_validation import Finding, Level
 from tarot_canvas.ui import typography, units
 from tarot_canvas.ui.library.decks.deck_cover import DeckCover
 from tarot_canvas.ui.library.decks.model import deck_author
@@ -229,11 +231,18 @@ class FindingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
-    def _tree(self, findings, deck):
+    def _tree(self, findings: tuple[Finding, ...], deck: Deck | None) -> QTreeWidget:
+        # Message, code, location: a column each, the header hidden as the rows say what they are
         tree = QTreeWidget()
-        tree.setColumnCount(2)
+        tree.setColumnCount(3)
         tree.setHeaderHidden(True)
         tree.setRootIsDecorated(True)
+        header = tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for column in (1, 2):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        fixed = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         by_card = {}
         for finding in findings:
             by_card.setdefault(finding.card, []).append(finding)
@@ -241,19 +250,19 @@ class FindingsDialog(QDialog):
             top = QTreeWidgetItem([_card_name(card, deck)])
             tree.addTopLevelItem(top)
             for finding in sorted(by_card[card], key=lambda f: -f.level):
-                where = finding.key or finding.path
                 row = QTreeWidgetItem(
-                    [finding.message, f"{finding.code} · {where}" if where else finding.code]
+                    [finding.message, finding.code, finding.key or finding.path or ""]
                 )
+                for column in (1, 2):
+                    row.setFont(column, fixed)
                 row.setData(0, LevelRole, int(finding.level))
                 if finding.spec_url:
                     row.setData(0, UrlRole, finding.spec_url)
-                    for column in (0, 1):
+                    for column in (0, 1, 2):
                         row.setToolTip(column, finding.spec_url)
                 top.addChild(row)
             top.setExpanded(True)
         tree.itemActivated.connect(_open_spec)
-        tree.resizeColumnToContents(1)
         return tree
 
     def _show_details(self, shown):

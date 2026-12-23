@@ -53,7 +53,7 @@ from tarot_canvas.ui.widgets.cover_banner import (
 )
 from tarot_canvas.ui.widgets.pane_text import link_html
 from tarot_canvas.ui.widgets.placeholder_message import tint_icon
-from tarot_canvas.ui.widgets.tag_chips import TagChips, normalized_tags
+from tarot_canvas.ui.widgets.tag_chips import TagChips, normalized_tags, wrapping_chips
 
 MEASURE_CHARACTERS = 85
 DESCRIPTION_LINES = 3
@@ -276,12 +276,8 @@ class DetailsForm(QWidget):
         return field
 
     @staticmethod
-    def _tag_chips(raw):
-        chips = TagChips(normalized_tags(raw), measure())
-        policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        policy.setHeightForWidth(True)
-        chips.setSizePolicy(policy)
-        return chips
+    def _tag_chips(raw: object) -> TagChips:
+        return wrapping_chips(normalized_tags(raw), measure())
 
 
 def is_linkable(identifier, decks, entries):

@@ -7,6 +7,7 @@ from PyQt6.QtCore import QEvent, QPointF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QFontMetrics, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QBoxLayout,
+    QFormLayout,
     QFrame,
     QLabel,
     QScrollArea,
@@ -21,6 +22,7 @@ from tarot_canvas.models.card_ids import CANONICAL_CARD_IDS, SUITS
 from tarot_canvas.models.coverage import CellState
 from tarot_canvas.models.esoterica import NotReadReason, group_keys
 from tarot_canvas.ui import typography, units
+from tarot_canvas.ui.library.decks.header import measure
 from tarot_canvas.ui.library.esoterica.coverage_strip import (
     grid_cell_rects,
     grid_height,
@@ -36,6 +38,7 @@ from tarot_canvas.ui.library.esoterica.model import (
 )
 from tarot_canvas.ui.strings import LIBRARY, label_for, license_as_written, license_name
 from tarot_canvas.ui.widgets.pane_text import is_link, link_html, pane_form, pane_text
+from tarot_canvas.ui.widgets.tag_chips import wrapping_chips
 
 # ESOTERICA §4.1.4's registry; any other relation heads the work group as no relation does
 RELATIONS = frozenset({"transcribes", "abridges", "annotates"})
@@ -293,14 +296,17 @@ class SourceDetailsPane(QWidget):
             self.source_file_form, label_for("library.form.identifier")
         )
         self.version_label = self._add_row(self.source_file_form, LIBRARY["form_version"])
-        self.groups_label = self._add_row(self.source_file_form, label_for("library.form.groups"))
+        self.groups_chips = wrapping_chips((), measure())
+        groups_name = QLabel(label_for("library.form.groups"))
+        groups_name.setTextFormat(Qt.TextFormat.PlainText)
+        self.source_file_form.addRow(groups_name, self.groups_chips)
         self.shadows_label = self._add_row(self.source_file_form, label_for("library.form.shadows"))
 
         # Keys and paths
         for label in (
             self.file_label,
             self.identifier_label,
-            self.groups_label,
+            self.groups_chips,
             self.shadows_label,
         ):
             typography.apply(label, typography.Role.BODY, fixed=True)
@@ -427,9 +433,8 @@ class SourceDetailsPane(QWidget):
         else:
             self._set_text(self.author_label, details.author)
 
-        joiner = label_for("joiner")
         self._set_row(self.form, self.pattern_label, details.pattern)
-        self._set_row(self.form, self.about_label, joiner.join(details.about) or None)
+        self._set_row(self.form, self.about_label, "\n".join(details.about) or None)
         self._set_row(
             self.form,
             self.license_label,
@@ -442,7 +447,8 @@ class SourceDetailsPane(QWidget):
         source_file = self.source_file_form
         self._set_row(source_file, self.identifier_label, details.identifier)
         self._set_row(source_file, self.version_label, details.version)
-        self._set_row(source_file, self.groups_label, joiner.join(details.groups) or None)
+        self.groups_chips.set_tags(details.groups)
+        self._show_row(source_file, self.groups_chips, bool(details.groups))
         shadows = "\n".join(str(path) for path in details.shadows)
         self._set_row(source_file, self.shadows_label, shadows or None)
         # Hidden with nothing in it, and for a skipped file, which has nothing to put in it
@@ -451,7 +457,7 @@ class SourceDetailsPane(QWidget):
             for label in (
                 self.identifier_label,
                 self.version_label,
-                self.groups_label,
+                self.groups_chips,
                 self.shadows_label,
             )
         )
@@ -505,7 +511,11 @@ class SourceDetailsPane(QWidget):
         label.setText(text or "")
         if tooltip is not None:
             label.setToolTip(tooltip)
+        SourceDetailsPane._show_row(form, label, text is not None)
+
+    @staticmethod
+    def _show_row(form: QFormLayout, field: QWidget, shown: bool) -> None:
         # An empty form label hides its row, as an empty string hides anything it labels
-        name = form.labelForField(label)
+        name = form.labelForField(field)
         named = name is None or bool(name.text())
-        form.setRowVisible(label, text is not None and named)
+        form.setRowVisible(field, shown and named)

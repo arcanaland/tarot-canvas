@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,7 +23,8 @@ from tarot_canvas.ui.library.decks.menu import deck_menu
 from tarot_canvas.ui.library.diagram import LayoutDiagram
 from tarot_canvas.ui.passage_metrics import body_html
 from tarot_canvas.ui.strings import READINGS, SPREADS
-from tarot_canvas.ui.widgets.pane_text import is_link, link_html, pane_text
+from tarot_canvas.ui.widgets.credit import CreditPair
+from tarot_canvas.ui.widgets.pane_text import is_link, link_html, linked_html, pane_text
 
 
 @dataclass(frozen=True)
@@ -41,55 +43,83 @@ def _rich_text(text):
     return label
 
 
-# Between a credit's parts
-SOURCE_SEPARATOR = " · "
+@dataclass(frozen=True)
+class Credit:
+    """A spread's source, as its file gives it; "" for what it leaves out"""
+
+    name: str
+    author: str
+    year: str
+    note: str
+    url: str
 
 
-# Values for a source's "took" field
-TOOK_ORDER = ("positions", "layout", "words")
+def _text(value: object) -> str:
+    """A value as text, or "" for none"""
+    return "" if value is None else str(value)
 
 
-def _taken(source):
-    """What `took` says came from this source (as an English phrase)"""
-    took = source.get("took")
-    if not isinstance(took, list):
-        return ""
-    parts = [SPREADS[f"took_{key}"] for key in TOOK_ORDER if key in took]
-    if not parts:
-        return ""
-    phrase = parts[-1]
-    if len(parts) > 1:
-        rest = SPREADS["took_list_separator"].join(parts[:-1])
-        phrase = SPREADS["took_last_pair"].format(rest=rest, last=parts[-1])
-    return phrase[:1].upper() + phrase[1:]
+def parse_credit(source: object) -> Credit:
+    match source:
+        case dict():
+            return Credit(
+                name=_text(source.get("name")),
+                author=_text(source.get("author")),
+                year=_text(source.get("year")),
+                note=_text(source.get("note")),
+                url=_text(source.get("url")),
+            )
+        case _:
+            return Credit("", "", "", "", "")
 
 
-def _credit_text(source, extra=()):
-    """Who and what, the year on the last of them, led by what was taken when `took` says"""
-    words = [str(source[key]) for key in ("author", "name") if source.get(key)]
-    year = source.get("year")
-    if words and year not in (None, ""):
-        words[-1] = SPREADS["source_year"].format(source=words[-1], year=year)
-    taken = _taken(source)
-    if words and taken:
-        words = [SPREADS["source_took"].format(taken=taken, source=SOURCE_SEPARATOR.join(words))]
-    words += [str(source["note"])] if source.get("note") else []
-    return SOURCE_SEPARATOR.join(words + list(extra))
-
-
-def _source_label(source):
-    """One small, dim line of who and what, then its address: a credit, not a section"""
-    url = str(source.get("url", ""))
-    extra = []
-    if not is_link(url):
-        extra = [url] if url else []
-        url = None
-    label = _rich_text(link_html(_credit_text(source, extra), [url] if url else []))
+def _muted(label: QLabel) -> QLabel:
     typography.apply(label, typography.Role.SMALL)
     label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
-    label.setOpenExternalLinks(True)
-    label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
     return label
+
+
+class SourceCredit(QWidget):
+    """For a credits for a source such as the author"""
+
+    def __init__(self, credit: Credit, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.credit = credit
+        self.pair: CreditPair | None = None
+        self.note: QLabel | None = None
+        self.address: QLabel | None = None
+
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(units.SMALL_SPACING)
+
+        title, author = (credit.name, credit.author) if credit.name else (credit.author, "")
+        if credit.year:
+            if author:
+                author = SPREADS["source_year"].format(source=author, year=credit.year)
+            elif title:
+                title = SPREADS["source_year"].format(source=title, year=credit.year)
+
+        link = credit.url if is_link(credit.url) else None
+
+        if title or link:
+            if title and link:
+                text = linked_html(title, link)
+            else:
+                text = link_html(title, [link] if link else [])
+            label = typography.apply(_rich_text(text), typography.Role.SMALL)
+            label.setOpenExternalLinks(True)
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+            self.pair = CreditPair(label, author or None)
+            column.addWidget(self.pair)
+
+        if credit.note:
+            self.note = _muted(pane_text(credit.note))
+            column.addWidget(self.note)
+
+        if credit.url and link is None:
+            self.address = _muted(pane_text(credit.url))
+            column.addWidget(self.address)
 
 
 def _position_widgets(number, position):
@@ -194,7 +224,7 @@ class SpreadDetailsPane(QWidget):
             ]
             self._add_section(SPREADS["slots_title"], rows)
         if spread.sources:
-            self._add_credits(map(_source_label, spread.sources))
+            self._add_credits(SourceCredit(parse_credit(source)) for source in spread.sources)
 
         if previous is None or previous.path != details.path:
             self.scroll_area.verticalScrollBar().setValue(0)
@@ -219,11 +249,16 @@ class SpreadDetailsPane(QWidget):
         for widget in widgets:
             self.sections.addWidget(widget)
 
-    def _add_credits(self, widgets):
-        """Last, under no heading"""
-        if self.sections.count():
-            self.sections.addSpacing(units.LARGE_SPACING)
+    def credits(self) -> list[SourceCredit]:
+        """Each source's credit, in the spread's order"""
+        items = (self.sections.itemAt(i).widget() for i in range(self.sections.count()))
+        return [item for item in items if isinstance(item, SourceCredit)]
+
+    def _add_credits(self, widgets: Iterable[SourceCredit]) -> None:
+        """Last, under no heading, set apart from each other"""
         for widget in widgets:
+            if self.sections.count():
+                self.sections.addSpacing(units.LARGE_SPACING)
             self.sections.addWidget(widget)
 
     def _clear_sections(self):

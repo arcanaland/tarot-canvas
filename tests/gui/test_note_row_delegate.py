@@ -1,12 +1,13 @@
 from types import SimpleNamespace
 
 from PyQt6.QtCore import QRect, Qt
-from PyQt6.QtGui import QColor, QImage, QPainter
+from PyQt6.QtGui import QColor, QImage, QPainter, QPalette, QStandardItem, QStandardItemModel
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from tarot_canvas.models.deck_types import Card, CardImage, CardKind
 from tarot_canvas.ui import units
 from tarot_canvas.ui.library.notes.model import NotesListModel
+from tarot_canvas.ui.library.roles import BadgeRole, SubtitleBadgeRole
 from tarot_canvas.ui.library.row_delegate import NoteRowDelegate, paint_trailing
 from tests.gui.test_library_delegate import write_card
 from tests.unit.test_notes_model import note
@@ -196,3 +197,50 @@ def test_the_badge_is_drawn_on_the_title_line(qapp):
     assert min(x for x, _ in inked) >= line.right() + 1 - width
     assert max(x for x, _ in inked) <= line.right()
     assert all(line.top() <= y <= line.bottom() for _, y in inked)
+
+
+def test_a_subtitle_badge_narrows_the_subtitle_alone(qapp):
+    delegate = NoteRowDelegate(thumbnail=False)
+    layout = delegate._layout(make_option(qapp, delegate))
+    narrowed = layout.subtitle_narrowed(40)
+
+    assert narrowed.title == layout.title
+    assert narrowed.preview == layout.preview
+    assert narrowed.subtitle.left() == layout.subtitle.left()
+    assert narrowed.subtitle.width() == layout.subtitle.width() - 40 - units.LARGE_SPACING
+
+
+def test_both_badges_trail_their_own_line_in_their_own_colour(qapp):
+    model = QStandardItemModel()
+    item = QStandardItem()
+    item.setData("MMMM", BadgeRole)
+    item.setData("WWWW", SubtitleBadgeRole)
+    model.appendRow(item)
+    delegate = NoteRowDelegate(thumbnail=False, preview=False)
+    option = make_option(qapp, delegate)
+    palette = QPalette(option.palette)
+    palette.setColor(QPalette.ColorRole.Text, QColor("red"))
+    palette.setColor(QPalette.ColorRole.PlaceholderText, QColor("blue"))
+    option.palette = palette
+
+    image = QImage(option.rect.size(), QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    delegate.paint(painter, option, model.index(0, 0))
+    painter.end()
+
+    layout = delegate._layout(option)
+    inked = [
+        (x, y, image.pixelColor(x, y))
+        for x in range(image.width())
+        for y in range(image.height())
+        if image.pixelColor(x, y).alpha() > 128
+    ]
+    muted = [(x, y) for x, y, colour in inked if colour.blue() > colour.red()]
+    title_coloured = [(x, y) for x, y, colour in inked if colour.red() > colour.blue()]
+    assert muted
+    assert title_coloured
+    assert all(layout.title.contains(x, y) for x, y in muted)
+    assert all(layout.subtitle.contains(x, y) for x, y in title_coloured)
+    middle = layout.title.center().x()
+    assert min(x for x, _ in muted + title_coloured) > middle
