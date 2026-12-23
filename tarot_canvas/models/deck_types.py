@@ -1,4 +1,5 @@
 import enum
+import os
 import typing
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -17,6 +18,14 @@ class CardImage:
 
 
 @dataclass(frozen=True, slots=True)
+class Surrogate:
+    """A face's palette, in file order; weights is empty when the file gives none"""
+
+    colours: tuple[str, ...]
+    weights: tuple[float, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Card:
     canonical_id: str
     kind: CardKind
@@ -29,9 +38,24 @@ class Card:
     position: int | None = None
     alt_text: str | None = None
     images: tuple[CardImage, ...] = ()
+    surrogate: Surrogate | None = None
 
     def default_image(self):
         return self.images[0].path if self.images else None
+
+    def has_art(self) -> bool:
+        """Whether the default image is on disk"""
+        path = self.default_image()
+        return bool(path) and os.path.exists(path)
+
+    def face_surrogate(self) -> Surrogate | None:
+        """The surrogate to draw as the face: one with colours, when there is no art"""
+        if self.surrogate is None or not self.surrogate.colours or self.has_art():
+            return None
+        return self.surrogate
+
+    def has_face(self) -> bool:
+        return self.has_art() or self.face_surrogate() is not None
 
     def raster_for(self, target_height):
         """The smallest raster at or above target_height, else the largest below it."""
@@ -105,6 +129,7 @@ class DeckMetadata:
     origin: tuple[DeckOrigin, ...] = ()
     product_ids: tuple[DeckProductId, ...] = ()
     card_size_mm: DeckCardSize | None = None
+    aspect_ratio: float | None = None  # width / height
     related: tuple[DeckRelation, ...] = ()
     tags: tuple[str, ...] = ()
     links: tuple[DeckLink, ...] = ()
@@ -149,6 +174,11 @@ class Deck(typing.Protocol):
     def display_rank_name(self, rank_key: str) -> str: ...
 
     def get_card_backs(self) -> tuple[dict[str, str], str]: ...
+
+    def get_card_back_surrogates(self) -> dict[str, Surrogate]: ...
+
+    @property
+    def is_surrogate_deck(self) -> bool: ...
 
 
 class DeckLoadError(Exception):

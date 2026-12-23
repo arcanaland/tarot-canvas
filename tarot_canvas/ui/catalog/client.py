@@ -287,7 +287,7 @@ def _installed_decks() -> tuple[Deck, ...]:
     # Importing the library scans the disk, and importing this module must not
     from tarot_canvas.models.deck_library import deck_library
 
-    return deck_library.decks()
+    return deck_library.installed()
 
 
 def _read_meta(path):

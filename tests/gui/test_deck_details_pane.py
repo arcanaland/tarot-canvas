@@ -17,7 +17,7 @@ from tarot_canvas.utils.package_download import DownloadFailure, FailureKind
 from tests.unit.test_library_model import catalog_entry
 
 ENTRY = catalog_entry("aquatic-tarot")
-DECK = SimpleNamespace(root_path="/decks/aquatic-tarot")
+DECK = SimpleNamespace(root_path="/decks/aquatic-tarot", is_surrogate_deck=False)
 FAILURE = DownloadFailure(FailureKind.NETWORK, "offline")
 
 AVAILABLE = DeckDetails(

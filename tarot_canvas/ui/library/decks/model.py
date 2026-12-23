@@ -1,16 +1,19 @@
 """A list model over the loaded decks, then the catalog's decks not yet installed"""
 
+from collections.abc import Iterable
+
 from PyQt6.QtCore import (
     QAbstractListModel,
     QLocale,
     QModelIndex,
+    QObject,
     QSortFilterProxyModel,
     Qt,
     pyqtSlot,
 )
 
 from tarot_canvas.models import library_curation
-from tarot_canvas.models.catalog import available_entries
+from tarot_canvas.models.catalog import CatalogEntry, available_entries
 from tarot_canvas.models.deck_types import CardKind, Deck
 from tarot_canvas.models.deck_writer import BACK
 from tarot_canvas.settings import get_recent_decks
@@ -94,6 +97,14 @@ def filled_slots(deck):
     return filled
 
 
+def deck_subtitle(deck: Deck) -> str:
+    """The author, marked when the deck is palettes alone"""
+    author = deck_author(deck)
+    if not deck.is_surrogate_deck:
+        return author
+    return DECK_VIEW["surrogate_marked"].format(text=author, surrogate=DECK_VIEW["surrogate_deck"])
+
+
 def fill_count(deck: Deck) -> str:
     """How far a handmade deck is filled, as the grid and its tooltip say it"""
     placed, expected = fill_progress(deck)
@@ -104,20 +115,28 @@ class DeckListModel(QAbstractListModel):
     """Installed decks, a ghost row per catalog entry no installed deck matches, then
     the shelves' headings. The proxy puts each heading above its shelf."""
 
-    def __init__(self, decks=None, parent=None, entries=None):
+    def __init__(
+        self,
+        decks: Iterable[Deck] | None = None,
+        parent: QObject | None = None,
+        entries: Iterable[CatalogEntry] | None = None,
+        extras: Iterable[Deck] = (),
+    ) -> None:
+        """extras are installed but have no row: their catalog entries aren't available"""
         super().__init__(parent)
         self._entries = list(entries or [])
-        self._take_decks(decks)
+        self._take_decks(decks, extras)
 
-    def _take_decks(self, decks):
+    def _take_decks(self, decks: Iterable[Deck] | None, extras: Iterable[Deck]) -> None:
         self._decks = list(decks or [])
+        self._extras = list(extras)
         self._handmade = [library_curation.is_handmade(deck.root_path) for deck in self._decks]
         pins, hides = library_curation.deck_pins(), library_curation.deck_hides()
         self._shelves = [_shelf(deck.metadata.identifier, pins, hides) for deck in self._decks]
         self._take_ghosts()
 
     def _take_ghosts(self):
-        self._ghosts = available_entries(self._entries, self._decks)
+        self._ghosts = available_entries(self._entries, [*self._decks, *self._extras])
         used = set(self._shelves)
         if self._ghosts:
             used.add(AVAILABLE_SHELF)
@@ -126,9 +145,9 @@ class DeckListModel(QAbstractListModel):
             used.discard(DECKS_SHELF)
         self._headings = sorted(used)
 
-    def set_decks(self, decks):
+    def set_decks(self, decks: Iterable[Deck] | None, extras: Iterable[Deck] = ()) -> None:
         self.beginResetModel()
-        self._take_decks(decks)
+        self._take_decks(decks, extras)
         self.endResetModel()
 
     def set_entries(self, entries):
@@ -181,7 +200,7 @@ class DeckListModel(QAbstractListModel):
         if role == DeckRole:
             return deck
         if role == SubtitleRole:
-            return deck_author(deck)
+            return deck_subtitle(deck)
         if role == MajorsOnlyRole:
             return is_majors_only(deck)
         if role == CoverPathRole:
@@ -255,7 +274,7 @@ def deck_tooltip(deck: Deck, handmade: bool) -> str:
     """An installed deck's facts, one to a line"""
     lines = [
         deck.metadata.name,
-        deck_author(deck),
+        deck_subtitle(deck),
         LIBRARY["majors_only"] if is_majors_only(deck) else None,
         fill_count(deck) if handmade else None,
         LIBRARY["handmade_tooltip"] if handmade else None,

@@ -10,13 +10,13 @@ modules:
         --prefix=${FLATPAK_DEST} "arcana-tarot" --no-build-isolation
     sources:
       - type: file
-        url: https://files.pythonhosted.org/packages/33/ac/ec9ba9fd8a9274e12115a05028f9ab9e2e2cd2d27f40a3bff35fdd3cd155/arcana_tarot-0.5.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-        sha256: 706c8c2bf3bf5485a96b9fd461bc7fa4d1f6f5b63abc40ad4f25c3c1fbfe4f88
+        url: https://files.pythonhosted.org/packages/19/98/173724544a3ed7377c6f78c5a454447d7292058af746ca745d34e0121d18/arcana_tarot-0.5.2-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+        sha256: dca614c0637c4115885da5e7c6571a4efc7c4117b38c5f181e68701e4fc11a18
         only-arches:
           - x86_64
       - type: file
-        url: https://files.pythonhosted.org/packages/cf/e3/1a9c3140acca84e769e4532eccbbbfdb6c206449981f4ee11c1c2e0c2455/arcana_tarot-0.5.0-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl
-        sha256: d72e39e615e4edb1d607ad8aaef29421063b1d108f25dd3326dbb0c9fe213cff
+        url: https://files.pythonhosted.org/packages/3d/b3/585a18da2304887a5a6b86feeeb2b161c14550fe926e0e89eb6c9106307b/arcana_tarot-0.5.2-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl
+        sha256: 1ec769f774511dd44d54a65623fc356f121c9357a24aa65095b068e212f50819
         only-arches:
           - aarch64
   - name: python3-certifi

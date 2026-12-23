@@ -14,6 +14,7 @@ from tarot_canvas.ui.covers.ghost import (
 )
 from tarot_canvas.ui.icons import majors_icon
 from tarot_canvas.ui.library.decks.model import (
+    DeckRole,
     ExpandedRole,
     HandmadeRole,
     MajorsOnlyRole,
@@ -23,6 +24,7 @@ from tarot_canvas.ui.library.decks.model import (
 from tarot_canvas.ui.library.roles import CoverPathRole, SubtitleRole
 from tarot_canvas.ui.library.row_delegate import muted_colour
 from tarot_canvas.ui.library.section_row import is_section
+from tarot_canvas.ui.surrogate import cover_pixmap
 
 HOVER_ALPHA = 38  # ~15% Highlight behind a hovered cell
 TEXT_FLAGS = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -239,10 +241,11 @@ class DeckDelegate(QStyledItemDelegate):
     def _paint_cover(self, painter, well, palette, index, selected=False):
         pixmap = None
         path = index.data(CoverPathRole)
+        dpr = painter.device().devicePixelRatioF()
         if path:
-            pixmap = self._cover_cache.get(
-                path, self.cover_size(), painter.device().devicePixelRatioF()
-            )
+            pixmap = self._cover_cache.get(path, self.cover_size(), dpr)
+        elif (deck := index.data(DeckRole)) is not None:
+            pixmap = cover_pixmap(deck, self.cover_size(), dpr)
 
         state = index.data(StateRole)
         ghost = state is not None and state is not DeckState.INSTALLED

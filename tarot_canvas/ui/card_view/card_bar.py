@@ -1,5 +1,4 @@
 import math
-import os
 import sys
 
 from PyQt6.QtCore import QSize, Qt
@@ -8,6 +7,7 @@ from PyQt6.QtWidgets import (
     QAbstractScrollArea,
     QFrame,
     QHBoxLayout,
+    QLabel,
     QListWidget,
     QListWidgetItem,
     QMenu,
@@ -21,8 +21,10 @@ from PyQt6.QtWidgets import (
 from tarot_canvas.models import library_curation
 from tarot_canvas.models.deck_choices import deck_choices
 from tarot_canvas.models.deck_library import DeckLibrary
+from tarot_canvas.models.deck_types import Card, Deck
 from tarot_canvas.ui.commands import set_menu_text, set_tooltip_with_keys
 from tarot_canvas.ui.strings import CARD_VIEW, LIBRARY
+from tarot_canvas.ui.surrogate import face_pixmap, sized
 
 # A row of the deck list: its index into compatible_decks
 DeckIndexRole = Qt.ItemDataRole.UserRole
@@ -164,7 +166,7 @@ class DeckBar(QWidget):
                 heading = QListWidgetItem(LIBRARY["pinned_heading"])
                 heading.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.deck_list.addItem(heading)
-            item = QListWidgetItem(self._thumbnail(card), deck.metadata.name)
+            item = QListWidgetItem(self._thumbnail(deck, card), deck.metadata.name)
             item.setToolTip(deck.metadata.name)
             item.setData(DeckIndexRole, index)
             self.deck_list.addItem(item)
@@ -176,10 +178,14 @@ class DeckBar(QWidget):
         self.deck_list.setMaximumHeight(height + 2 * self.deck_list.frameWidth())
         self.deck_list.setFocus()
 
-    def _thumbnail(self, card):
-        image = card.default_image()
-        if not image or not os.path.exists(image):
+    def _thumbnail(self, deck: Deck, card: Card) -> QIcon:
+        surrogate = card.face_surrogate()
+        if surrogate is not None:
+            size = sized(self.THUMBNAIL_SIZE, deck.metadata.aspect_ratio)
+            return QIcon(face_pixmap(surrogate, size, self.devicePixelRatioF()))
+        if not card.has_art():
             return QIcon()
+        image = card.default_image()
         size = self.THUMBNAIL_SIZE * self.devicePixelRatioF()
         pixmap = QPixmap(image).scaled(
             size,
@@ -254,6 +260,11 @@ class CardBar(QToolBar):
         self.zoom_button.setMinimumWidth(self.zoom_button.sizeHint().width())
         self.addWidget(self.zoom_button)
 
+        # Says the face on screen is a palette, not the art
+        self.surrogate_label = QLabel(CARD_VIEW["surrogate_face"])
+        self.surrogate_action = self.addWidget(self.surrogate_label)
+        self.surrogate_action.setVisible(False)
+
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.addWidget(spacer)
@@ -289,9 +300,12 @@ class CardBar(QToolBar):
 
     # -- state the tab owns ------------------------------------------------
 
+    def sync_surrogate(self, shown: bool) -> None:
+        self.surrogate_action.setVisible(shown)
+
     def sync_zoom(self):
         view = self.tab.image_view
-        if not view.has_image():
+        if not view.is_zoomable():
             self.zoom_button.setText(CARD_VIEW["fit"])
             self.zoom_button.setEnabled(False)
             return

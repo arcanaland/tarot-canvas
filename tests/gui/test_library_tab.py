@@ -53,6 +53,8 @@ def deck_library_stub(decks):
     """The notes list draws the reference deck, so a library needs one either way."""
     return SimpleNamespace(
         decks=lambda: list(decks),
+        installed=lambda: list(decks),
+        extras=lambda: (),
         reference=_reference_deck,
         rescan=lambda: None,
     )

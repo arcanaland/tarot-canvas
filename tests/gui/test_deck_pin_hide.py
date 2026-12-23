@@ -66,7 +66,7 @@ def entries():
 
 @pytest.fixture
 def page(qtbot, monkeypatch, decks, entries):
-    library = SimpleNamespace(decks=lambda: list(decks), rescan=lambda: None)
+    library = SimpleNamespace(decks=lambda: list(decks), extras=lambda: (), rescan=lambda: None)
     catalog = SimpleNamespace(entries=lambda: entries, cover_path=lambda entry: None)
     catalog.entries_changed = catalog.cover_ready = SimpleNamespace(connect=lambda slot: None)
     catalog.activate = lambda: None

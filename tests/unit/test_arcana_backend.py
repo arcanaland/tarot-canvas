@@ -71,7 +71,11 @@ def test_metadata_drops_blank_tags_and_links_a_reader_must_not_follow(tmp_path):
 
 def test_absent_fields_are_none_and_the_name_has_a_fallback(tmp_path):
     deck = _write_deck(tmp_path, '[deck]\nschema_version = "2.0"\nname = ""\nversion = ""\n')
-    assert deck.metadata == DeckMetadata(name="Unknown Deck", schema_version="2.0")
+    # libarcana gives the specification's default aspect ratio when the deck states none
+    assert deck.metadata == DeckMetadata(
+        name="Unknown Deck", schema_version="2.0", aspect_ratio=deck.metadata.aspect_ratio
+    )
+    assert deck.metadata.aspect_ratio == pytest.approx(0.5789)
 
 
 def test_a_suit_with_every_card_excluded_is_excluded(minimal_deck):

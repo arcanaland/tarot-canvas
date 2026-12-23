@@ -1,6 +1,8 @@
 """Scaled, device-pixel-ratio-aware cover pixmaps, cached by request."""
 
 import os
+from collections import OrderedDict
+from collections.abc import Callable, Hashable
 
 from PyQt6.QtGui import QPixmap
 
@@ -50,6 +52,34 @@ class CoverCache:
         pixmap = QPixmap.fromImage(image)
         pixmap.setDevicePixelRatio(device_pixel_ratio)
         return pixmap
+
+
+class PixmapBudget:
+    """Drawn pixmaps by key, the least recently used dropped once they pass a byte budget"""
+
+    def __init__(self, max_bytes: int) -> None:
+        self.max_bytes = max_bytes
+        self.used = 0
+        self._pixmaps: OrderedDict[Hashable, QPixmap] = OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._pixmaps)
+
+    def get(self, key: Hashable, draw: Callable[[], QPixmap]) -> QPixmap:
+        pixmap = self._pixmaps.get(key)
+        if pixmap is not None:
+            self._pixmaps.move_to_end(key)
+            return pixmap
+        pixmap = self._pixmaps[key] = draw()
+        self.used += _bytes(pixmap)
+        while self.used > self.max_bytes:
+            _, dropped = self._pixmaps.popitem(last=False)
+            self.used -= _bytes(dropped)
+        return pixmap
+
+
+def _bytes(pixmap: QPixmap) -> int:
+    return pixmap.width() * pixmap.height() * pixmap.depth() // 8
 
 
 def modified_ns(path):

@@ -136,6 +136,13 @@ def _from_oklab(lab):
     )
 
 
+def oklch(color: QColor) -> tuple[float, float, float]:
+    """(lightness, chroma, hue in degrees) of an sRGB colour"""
+    rgb = tuple(_decode(channel) for channel in (color.redF(), color.greenF(), color.blueF()))
+    lightness, a, b = _to_oklab(rgb)
+    return lightness, math.hypot(a, b), math.degrees(math.atan2(b, a)) % 360
+
+
 def _in_gamut(rgb):
     return all(-_GAMUT_EPSILON <= channel <= 1 + _GAMUT_EPSILON for channel in rgb)
 
