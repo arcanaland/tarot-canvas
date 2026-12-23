@@ -8,6 +8,7 @@ from tarot_canvas import main as app_main
 from tarot_canvas.models import deck_install, deck_installs, deck_updates
 from tarot_canvas.models.arcana_backend import DeckLoadError, load_deck
 from tarot_canvas.models.deck_installs import InstallRecord
+from tarot_canvas.utils.path_helper import get_data_directory
 from tests.conftest import MINIMAL_DECK_PATH
 from tests.unit.test_library_model import catalog_entry
 
@@ -40,9 +41,11 @@ def seven(folder):
 @pytest.fixture
 def tarot(tmp_path, monkeypatch):
     """A fresh data directory's tarot folder."""
+    monkeypatch.setenv("HOME", str(tmp_path))  # macOS ignores XDG_DATA_HOME
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    (tmp_path / "data" / "tarot" / "decks").mkdir(parents=True)
-    return tmp_path / "data" / "tarot"
+    root = get_data_directory("tarot")
+    (root / "decks").mkdir(parents=True)
+    return root
 
 
 @pytest.fixture
